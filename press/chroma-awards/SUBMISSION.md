@@ -70,11 +70,30 @@ The idea behind it is simple: a road trip should feel like turning the pages of 
 - Narration: ElevenLabs v4 text to speech, voice "Elizabeth – Heartfelt Storyteller, Warm" from the ElevenLabs voice library.
 - Sound effects: ElevenLabs sound effects (a wet-brush swoosh and a paint-splash impact).
 
+## Gallery thumbnail (key art)
+
+**`thumbnail-key-art.jpg`** is the recommended single thumbnail. It is 1920×1080 (16:9), so the gallery's crop won't cut anything off.
+
+It is a photo-manipulation that blends the whole game into one scene:
+- the rover painting a rainbow road
+- the road spiralling up the Lotus Tower
+- the night perahera with lanterns and an elephant
+- the neon city with floating music notes
+- the harbour plaza full of people
+- the road climbing up a building
+
+Day runs into night across the frame.
+
+- **Image:** ElevenLabs (Nano Banana Pro), using five of the real gameplay thumbnails below as references. It is AI-painted, not a direct screenshot.
+- **Title:** set afterwards in the game's own Caveat font.
+
+`thumbnail-key-art-no-title.jpg` is the same image without the title, in case the gallery already shows the game's name.
+
 ## Thumbnails (10)
 
 All are 1920×1080 (16:9), so the gallery's 16:9 crop won't cut anything off. They are in `thumbnails/`:
 
-1. `01-lotus-tower-spiral.jpg`: the Lotus Tower spiral road at dusk (recommended main thumbnail)
+1. `01-lotus-tower-spiral.jpg`: the Lotus Tower spiral road at dusk (best real-screenshot thumbnail)
 2. `02-perahera-night.jpg`: the night perahera with lit elephants
 3. `03-neon-city-notes.jpg`: a night city drive through floating music notes
 4. `04-bamboo-grove.jpg`: the bamboo grove road
