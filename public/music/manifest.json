@@ -1,32 +1,74 @@
 {
   "tracks": [
     {
-      "title": "Harbour Morning",
-      "artist": "Inkroads music engine",
-      "license": "Original music made with the Inkroads music engine. \u00a9 HelaO2. A placeholder until the commissioned soundtrack.",
-      "file": "music/harbour-morning.webm",
-      "seconds": 60
+      "title": "Inkroads (Main Theme)",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/inkroads-main-theme.webm",
+      "seconds": 120
     },
     {
-      "title": "Lotus Tower Lights",
-      "artist": "Inkroads music engine",
-      "license": "Original music made with the Inkroads music engine. \u00a9 HelaO2. A placeholder until the commissioned soundtrack.",
-      "file": "music/lotus-tower-lights.webm",
-      "seconds": 60
+      "title": "Serendib Sunshine",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/serendib-sunshine.webm",
+      "seconds": 120
     },
     {
-      "title": "Rain on the Seine",
-      "artist": "Inkroads music engine",
-      "license": "Original music made with the Inkroads music engine. \u00a9 HelaO2. A placeholder until the commissioned soundtrack.",
-      "file": "music/rain-on-the-seine.webm",
-      "seconds": 60
+      "title": "Misty Tea Hills",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/misty-tea-hills.webm",
+      "seconds": 120
     },
     {
-      "title": "Tea Country Raga",
-      "artist": "Inkroads music engine",
-      "license": "Original music made with the Inkroads music engine. \u00a9 HelaO2. A placeholder until the commissioned soundtrack.",
-      "file": "music/tea-country-raga.webm",
-      "seconds": 60
+      "title": "Lantern Lane",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/lantern-lane.webm",
+      "seconds": 120
+    },
+    {
+      "title": "Rainy Paris Caf\u00e9",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/rainy-paris-cafe.webm",
+      "seconds": 120
+    },
+    {
+      "title": "Wonders of the World",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/wonders-of-the-world.webm",
+      "seconds": 120
+    },
+    {
+      "title": "City Skyline Nights",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/city-skyline-nights.webm",
+      "seconds": 120
+    },
+    {
+      "title": "Green Countryside",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/green-countryside.webm",
+      "seconds": 120
+    },
+    {
+      "title": "Monsoon Nights",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/monsoon-nights.webm",
+      "seconds": 120
+    },
+    {
+      "title": "Perahera Night Parade",
+      "artist": "Inkroads soundtrack",
+      "license": "Original music made with ElevenLabs Music for Inkroads. \u00a9 HelaO2.",
+      "file": "music/perahera-night-parade.webm",
+      "seconds": 120
     }
   ]
 }

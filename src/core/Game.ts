@@ -499,7 +499,7 @@ export class Game {
         this.checkTrophies();
         return ink;
       },
-      sound: (f, d) => this.audio.blip(f, d ?? 0.08, 'triangle', 0.05),
+      sound: (f, d, kind, strength) => (kind ? this.audio.effect(kind, strength) : this.audio.blip(f, d ?? 0.08, 'triangle', 0.05)),
       pendingEntry: () => this.contestImg,
       clearEntry: () => (this.contestImg = null),
       together: (kind) => this.startTogether(kind),
@@ -2164,7 +2164,7 @@ export class Game {
     else if (this.missions.active?.failed) {
       this.missionEndTimer = 4;
       this.world.people.removeRival();
-      this.audio.blip(220, 0.3, 'triangle', 0.08);
+      this.audio.effect('fail');
     }
 
     this.lapTime += dt;
@@ -3616,7 +3616,7 @@ export class Game {
       } else if (e.kind === 'photo') {
         // Click! A flash from the back seat.
         this.hud.tip(t('taxi.photoThanks'), 4, '📸');
-        this.audio.blip(1800, 0.05, 'square', 0.05);
+        this.audio.effect('shutter');
         this.particles.emit('spark', _v4.set(this.hubCar.x, HUB_Y + 1.8, this.hubCar.z), _v5.set(0, 1.5, 0), 20, 0.6);
         this.taxiBubble = 0;
       }
@@ -3885,7 +3885,10 @@ export class Game {
       }
       this.profile.earn(-5);
       this.audio.cheer();
-    } else life.talkTo(p, me);
+    } else {
+      life.talkTo(p, me);
+      this.audio.greet(region);
+    }
     // A hint toward the nearest golden pot not yet found (by the nearest named place).
     const hidden = area.secrets.filter((s) => !this.profile.data.seen.includes(`secret:${s.id}`) && Math.hypot(s.x - me.x, s.z - me.z) < 160);
     let secretNear: string | null = null;
@@ -3979,7 +3982,7 @@ export class Game {
         this.audio.chime(72);
         if (tr.current) this.popAtPawn(tr.current.text, 'info');
       } else if (e === 'failed') {
-        this.audio.blip(180, 0.3, 'sawtooth', 0.05);
+        this.audio.effect('fail', 0.8);
         this.popAtPawn(t('cm.failed'), 'info');
       }
     }
@@ -4273,7 +4276,7 @@ export class Game {
       const v = this.aimVelocity();
       if (b.throw(me, from, v, now, true)) {
         this.humanModel.play('throw', 0.06);
-        this.audio.blip(520, 0.06, 'triangle', 0.05);
+        this.audio.effect('throw');
         if (this.net.connected && b.teams.size > this.battleBots.length + 1) this.net.together({ type: 'shot', id: b.setup.id, x: from.x, y: from.y, z: from.z, vx: v.x, vy: v.y, vz: v.z });
       }
     }
@@ -4301,7 +4304,8 @@ export class Game {
       if (e.kind === 'splat') {
         this.battlePaint.add({ x: e.x, y: HUB_Y + 0.02 + (this.battleDab++ % 400) * 0.0004, z: e.z, nx: 0, ny: 1, nz: 0, c: TEAM_TRAIL[e.team], r: BATTLE.splat });
         this.particles.emit('splash', _v5.set(e.x, HUB_Y + 0.3, e.z), _v4.set(0, 3, 0), 12, 0.5);
-        if (Math.hypot(e.x - w.x, e.z - w.z) < 25) this.audio.blip(160 + Math.random() * 60, 0.08, 'sine', 0.05);
+        const near = Math.hypot(e.x - w.x, e.z - w.z);
+        if (near < 25) this.audio.effect('splat', 1 - near / 30);
         continue;
       }
       if (e.victim === me) {
@@ -5769,7 +5773,7 @@ export class Game {
     this.photoCam.pitch = Math.asin(clamp(dir.y, -1, 1));
     this.photoCam.anchor.copy(this.mode === 'drive' ? this.vehicle.root.position : this.humanModel.root.position);
     this.photo.open(cam.fov);
-    this.audio.blip(880, 0.06, 'triangle', 0.05);
+    this.audio.effect('camera');
   }
 
   private exitPhoto(): void {
@@ -5847,7 +5851,7 @@ export class Game {
     a.href = url;
     a.download = `paintland-${this.world.chapter.id}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
     a.click();
-    this.audio.blip(1200, 0.05, 'square', 0.04);
+    this.audio.effect('shutter');
     this.splash = 0;
     this.borderPulse = 0.2;
     this.profile.addStat('photos');

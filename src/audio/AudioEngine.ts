@@ -1,6 +1,7 @@
 import { SCALES, type DistrictDef } from '../world/Districts';
 import { Ambience, type AmbienceParams } from './Ambience';
 import { ENGINE_PROFILES, HORN_PROFILES, type EngineSound, type EngineProfile, type HornSound } from './VehicleSounds';
+import { SampleBank, type PlayOpts, type SampleLoop } from './Samples';
 
 /** Radio stations (docs/07 §4). Each is a procedural arrangement style. */
 export interface Station {
@@ -123,6 +124,17 @@ export class AudioEngine {
   private screechGain!: GainNode;
   private screechFilter!: BiquadFilterNode;
   private ambience: Ambience | null = null;
+  /** Recorded effects, beds and voices (public/sfx); each method falls back to its synth version until loaded. */
+  samples: SampleBank | null = null;
+  private beds: Partial<Record<'windrush' | 'tyres' | 'rain' | 'screech', SampleLoop>> = {};
+  private engineLoop: SampleLoop | null = null;
+  private engineLoopKey = '';
+  private throttle = 0;
+  /** Voices (radio idents, greetings) skip the music filter and duck the music a little. */
+  private voiceBus!: GainNode;
+  private voiceSrc: AudioBufferSourceNode | null = null;
+  private duckUntil = 0;
+  private lastGreet = 0;
   /** 0..1 how intense the music plays (speed, races, boosts). */
   intensity = 0;
   /** 1 = full, lower = muffled (menus, pause, under bridges). */
@@ -131,6 +143,8 @@ export class AudioEngine {
 
   radioOn = true;
   stationIndex = 0;
+  /** The player (or a party/record) picked a station; until then the radio opens on the soundtrack. */
+  private stationPicked = false;
   /** Recorded tracks (the Inkroads Studio station). */
   studio: StudioTrack[] = [];
   private studioEl: HTMLAudioElement | null = null;
@@ -301,8 +315,25 @@ export class AudioEngine {
     ambBus.connect(this.master);
     this.ambience = new Ambience(ctx, ambBus, this.noise, this.reverb);
 
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.gain.value = 0.9;
+    this.voiceBus.connect(this.master);
+    this.voiceBus.connect(this.reverb);
+    const bank = (this.samples = new SampleBank(ctx));
+    this.ambience.samples = bank;
+    bank.onReady((key) => {
+      if (key === 'loop-windrush' || key === 'loop-tyres' || key === 'loop-rain' || key === 'loop-screech') {
+        const loop = bank.loop(key, this.sfxBus);
+        if (loop) this.beds[key.slice(5) as 'windrush' | 'tyres' | 'rain' | 'screech'] = loop;
+      }
+      if (key === `eng-${this.engineName}`) this.fitEngineLoop();
+      this.ambience?.sampleReady(key);
+    });
+    void bank.load(import.meta.env?.BASE_URL ?? '/');
+
     this.nextStepTime = ctx.currentTime + 0.1;
     this.timer = window.setInterval(() => this.schedule(), 25);
+    this.syncStudio();
   }
 
   /** Where the player is, for the ambience beds (see Ambience). */
@@ -317,9 +348,21 @@ export class AudioEngine {
     const t = ctx.currentTime;
     // Intake noise; a burner roars with the throttle, a bicycle only whirrs with speed.
     const ep = this.engineProfile;
+    this.throttle = throttle;
+    const screechBed = this.beds.screech;
+    if (screechBed) {
+      screechBed.gain.gain.setTargetAtTime(this.engineVolume * 0.55 * screech, t, 0.05);
+      screechBed.src.playbackRate.setTargetAtTime(0.9 + Math.min(speed, 60) / 300, t, 0.1);
+    }
+    if (this.engineLoop) {
+      // The recording already has the engine's breath and roar.
+      this.intakeGain.gain.setTargetAtTime(0, t, 0.08);
+      this.screechGain.gain.setTargetAtTime(screechBed ? 0 : this.engineVolume * 0.09 * screech, t, 0.05);
+      return;
+    }
     const intake = 0.05 * throttle * Math.min(1, 0.3 + speed / 40) * Math.min(1, ep.level) + ep.hiss * 0.05 * (ep.level > 0 ? throttle : Math.min(1, speed / 25));
     this.intakeGain.gain.setTargetAtTime(this.engineVolume * intake, t, 0.08);
-    this.screechGain.gain.setTargetAtTime(this.engineVolume * 0.09 * screech, t, 0.05);
+    this.screechGain.gain.setTargetAtTime(screechBed ? 0 : this.engineVolume * 0.09 * screech, t, 0.05);
     this.screechFilter.frequency.setTargetAtTime(1300 + Math.sin(t * 23) * 180 + speed * 6, t, 0.03);
   }
 
@@ -343,11 +386,80 @@ export class AudioEngine {
   }
 
   nextStation(): void {
+    this.stationPicked = true;
     this.stationIndex = (this.stationIndex + 1) % (STATIONS.length + (this.studio.length ? 1 : 0));
     this.trackIndex = 0;
     this.radioOn = true;
-    this.blip(880, 0.05, 'triangle', 0.08);
+    if (!this.sample('radio', { gain: 0.22, jitter: 0.06 })) this.blip(880, 0.05, 'triangle', 0.08);
+    this.ident();
     this.syncStudio();
+  }
+
+  /** The station's DJ says hello (a recorded ident), over the music. */
+  private ident(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.samples) return;
+    this.voiceSrc?.stop();
+    const key = this.studioActive ? 'dj-studio' : `dj-${this.stationIndex}`;
+    this.voiceSrc = this.samples.play(key, this.voiceBus, { gain: 0.55, jitter: 0, when: ctx.currentTime + 0.25 });
+    if (this.voiceSrc) this.duckUntil = ctx.currentTime + 0.25 + this.samples.duration(key);
+  }
+
+  /** A townsperson says hello, in the local way (when you talk to them). */
+  greet(region: string): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.currentTime - this.lastGreet < 2.5) return;
+    this.lastGreet = ctx.currentTime;
+    const key = region === 'lanka' || region === 'india' ? 'hello-lanka' : region === 'japan' ? 'hello-japan' : 'hello-mixed';
+    this.sample(key, { gain: 0.5 * Math.max(0.4, this.ambienceVolume), jitter: 0.02, pan: Math.random() * 0.4 - 0.2 }, this.voiceBus);
+  }
+
+  /** Named one-off effects around the game (each with the old beep as its fallback). */
+  effect(name: 'shutter' | 'camera' | 'throw' | 'splat' | 'fail' | 'tea' | 'cook-hit' | 'cook-miss' | 'warmer' | 'pot-smash' | 'pot-miss' | 'lantern' | 'paper-tap', strength = 1): void {
+    if (!this.ctx) return;
+    const s = (key: string, gain: number, o: PlayOpts = {}): boolean => this.sample(key, { gain: gain * strength, ...o });
+    switch (name) {
+      case 'shutter':
+        if (!s('shutter', 0.35)) this.blip(1800, 0.05, 'square', 0.05);
+        break;
+      case 'camera':
+        if (!s('camera', 0.3)) this.blip(880, 0.06, 'triangle', 0.05);
+        break;
+      case 'throw':
+        if (!s('throw', 0.35, { jitter: 0.1 })) this.blip(520, 0.06, 'triangle', 0.05);
+        break;
+      case 'splat':
+        if (!s('splat', 0.35, { jitter: 0.12 })) this.blip(160 + Math.random() * 60, 0.08, 'sine', 0.05);
+        break;
+      case 'fail':
+        if (!s('fail', 0.4, { jitter: 0 })) this.blip(220, 0.3, 'triangle', 0.08);
+        break;
+      case 'tea':
+        if (!s('tea', 0.4)) this.blip(660, 0.25, 'sine', 0.04);
+        break;
+      case 'cook-hit':
+        if (!s('sizzle', 0.4)) this.blip(880, 0.12, 'triangle', 0.05);
+        break;
+      case 'cook-miss':
+        if (!s('clank', 0.35)) this.blip(220, 0.12, 'square', 0.05);
+        break;
+      case 'warmer':
+        // The crowd calls out, rising as you get warmer.
+        if (!s('paper-tap', 0.3, { rate: 0.8 + strength * 0.6, jitter: 0 })) this.blip(300 + strength * 500, 0.06, 'triangle', 0.05);
+        break;
+      case 'pot-smash':
+        if (!s('pot-smash', 0.5)) this.blip(880, 0.25, 'triangle', 0.05);
+        break;
+      case 'pot-miss':
+        if (!s('whoosh', 0.3)) this.blip(160, 0.12, 'triangle', 0.05);
+        break;
+      case 'lantern':
+        if (!s('lantern', 0.45)) this.blip(660, 0.2, 'triangle', 0.05);
+        break;
+      case 'paper-tap':
+        if (!s('paper-tap', 0.35, { rate: 0.85 + strength * 0.3, jitter: 0 })) this.blip(520 + strength * 280, 0.05, 'triangle', 0.05);
+        break;
+    }
   }
 
   get station(): Station {
@@ -403,6 +515,12 @@ export class AudioEngine {
       const res = await fetch(`${base}music/manifest.json`, { cache: 'no-cache' });
       if (!res.ok) return;
       this.studio = cleanSoundtrack(await res.json()).map((t) => ({ ...t, file: `${base}${t.file}` }));
+      // The recorded soundtrack is what the game opens with (B still tunes through the live stations).
+      if (this.studio.length && !this.stationPicked) {
+        this.stationIndex = STATIONS.length;
+        this.trackIndex = 0;
+        this.syncStudio();
+      }
     } catch {
       this.studio = [];
     }
@@ -590,7 +708,7 @@ export class AudioEngine {
   /** The party air horn: three rising blasts. */
   airHorn(): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.sample('airhorn', { gain: 0.45, jitter: 0.02 })) return;
     const t0 = ctx.currentTime;
     [0, 0.18, 0.36].forEach((d, i) => {
       const t = t0 + d;
@@ -613,7 +731,7 @@ export class AudioEngine {
   /** A record scratch: noise swept up and down. */
   scratch(): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.sample('scratch', { gain: 0.4 })) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -635,6 +753,7 @@ export class AudioEngine {
 
   /** Tune to a station and track (a record at home, or the DJ's choice). */
   tune(station: number, track: number): void {
+    this.stationPicked = true;
     const count = STATIONS.length + (this.studio.length ? 1 : 0);
     this.stationIndex = ((station % count) + count) % count;
     this.trackIndex = Math.max(0, track) % Math.max(1, this.station.tracks);
@@ -651,7 +770,7 @@ export class AudioEngine {
 
   /** The float plops into the water. */
   plop(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('plop', { gain: 0.35, jitter: 0.08 })) return;
     const t = this.ctx.currentTime;
     this.noiseHit(t, 'lowpass', 900, 0.12, 0.12, this.sfxBus);
     this.blip(420, 0.08, 'sine', 0.05);
@@ -659,7 +778,7 @@ export class AudioEngine {
 
   /** A fish on the line: a quick splash. */
   splash(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('splash', { gain: 0.4 })) return;
     const t = this.ctx.currentTime;
     this.noiseHit(t, 'bandpass', 1800, 0.18, 0.25, this.sfxBus);
     this.noiseHit(t + 0.05, 'lowpass', 500, 0.14, 0.2, this.sfxBus);
@@ -667,7 +786,7 @@ export class AudioEngine {
 
   /** The reel clicking while you wind in. */
   reelClick(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('reel', { gain: 0.14, jitter: 0.1 })) return;
     this.noiseHit(this.ctx.currentTime, 'highpass', 4200, 0.03, 0.015, this.sfxBus);
   }
 
@@ -676,6 +795,8 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = this.quantised();
+    const box = this.samples?.entry('musicbox');
+    if (box?.root && this.sample('musicbox', { gain: 0.42 * this.noteVolume * velocity, rate: Math.pow(2, (midi + 12 - box.root) / 12), jitter: 0, when: t }, this.noteBus)) return;
     const f = midiToHz(midi + 12);
     const out = ctx.createGain();
     out.gain.value = 0.16 * this.noteVolume * velocity;
@@ -739,6 +860,15 @@ export class AudioEngine {
       // A strummed acoustic: down-strums on the beat, a lighter up-strum on the "and".
       if (![0, 6, 8, 12, 14].includes(s16)) return;
       const up = s16 === 6 || s16 === 14;
+      // A recorded strum, retuned to the chord (a major or a minor take).
+      const minor = this.degreeMidi(chord[0] + 2) - this.degreeMidi(chord[0]) === 3;
+      const take = this.samples?.entry(minor ? 'guitar-minor' : 'guitar-major');
+      if (take?.root) {
+        let root = this.degreeMidi(chord[0], -1);
+        while (root - take.root > 6) root -= 12;
+        while (take.root - root > 6) root += 12;
+        if (this.sample(minor ? 'guitar-minor' : 'guitar-major', { gain: (up ? 0.12 : 0.22) * lv, rate: Math.pow(2, (root - take.root) / 12), jitter: 0.003, when: t })) return;
+      }
       const notes = [0, 1, 2, 3].map((i) => midiToHz(this.degreeMidi(chord[i % chord.length], i === 0 ? -1 : 0)));
       (up ? [...notes].reverse() : notes).forEach((f, i) => {
         const at = t + i * 0.014;
@@ -762,6 +892,7 @@ export class AudioEngine {
       const low = [0, 6, 8].includes(s16);
       const high = [3, 10, 12, 14].includes(s16);
       if (!low && !high) return;
+      if (this.sample(low ? 'drum-low' : 'drum-high', { gain: (low ? 0.45 : 0.32) * lv, when: t })) return;
       const o = ctx.createOscillator();
       const f0 = low ? 95 : 240;
       o.frequency.setValueAtTime(f0 * 1.7, t);
@@ -805,6 +936,7 @@ export class AudioEngine {
   }
 
   private kick(t: number): void {
+    if (this.sample('kick', { gain: 0.55 * this.musicVolume, jitter: 0.01, when: t }, this.musicBus)) return;
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(120, t);
@@ -818,11 +950,13 @@ export class AudioEngine {
   }
 
   private clap(t: number): void {
+    if (this.sample('clap', { gain: 0.3 * this.musicVolume, when: t }, this.musicBus)) return;
     for (const d of [0, 0.012, 0.024]) this.noiseHit(t + d, 'bandpass', 1400, 0.09 * this.musicVolume, 0.12);
   }
 
   /** A rabana / tabla-like hand drum: a pitched thump with a skin slap. */
   private handDrum(t: number, kind: 'low' | 'high'): void {
+    if (this.sample(kind === 'low' ? 'drum-low' : 'drum-high', { gain: (kind === 'low' ? 0.42 : 0.3) * this.musicVolume, when: t }, this.musicBus)) return;
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     const f0 = kind === 'low' ? 110 : 260;
@@ -841,7 +975,7 @@ export class AudioEngine {
 
   /** Car door: a latch click and a thud. */
   door(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('door', { gain: 0.4 })) return;
     const t = this.ctx.currentTime;
     this.noiseHit(t, 'highpass', 2500, 0.06, 0.03, this.sfxBus);
     this.noiseHit(t + 0.03, 'lowpass', 280, 0.22, 0.18, this.sfxBus);
@@ -849,6 +983,7 @@ export class AudioEngine {
 
   /** Loot chest: a sparkle that grows with rarity (0 common … 3 legendary). */
   loot(rarity: number): void {
+    if (this.sample('loot', { gain: 0.3 + rarity * 0.05, rate: 1 + rarity * 0.04, jitter: 0.01 })) return;
     const base = [72, 74, 76, 79][rarity] ?? 72;
     const steps = [0, 4, 7, 12, 16, 19].slice(0, 3 + rarity);
     steps.forEach((iv, i) => setTimeout(() => this.playNote(base + iv, 0.7 + rarity * 0.1), i * (rarity >= 3 ? 90 : 70)));
@@ -857,11 +992,13 @@ export class AudioEngine {
 
   /** A secret found: a little mysterious motif. */
   secret(): void {
+    if (this.sample('secret', { gain: 0.4, jitter: 0.01 })) return;
     [0, 3, 7, 10, 14].forEach((iv, i) => setTimeout(() => this.playNote(69 + iv, 0.8), i * 110));
   }
 
   /** Checkpoint passed. */
   checkpoint(): void {
+    if (this.sample('checkpoint', { gain: 0.32, jitter: 0.01 })) return;
     this.blip(988, 0.07, 'square', 0.05);
     setTimeout(() => this.blip(1319, 0.1, 'square', 0.05), 70);
   }
@@ -869,7 +1006,7 @@ export class AudioEngine {
   /** Boost ignition: whoosh plus a rising tone. */
   boostStart(): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.sample('boost', { gain: 0.38 })) return;
     const t = ctx.currentTime;
     this.noiseHit(t, 'bandpass', 1200, 0.15, 0.6, this.sfxBus);
     const o = ctx.createOscillator();
@@ -896,14 +1033,14 @@ export class AudioEngine {
 
   /** A crowd-ish burst of claps (stunts). */
   cheer(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('cheer', { gain: 0.4 })) return;
     const t = this.ctx.currentTime;
     for (let i = 0; i < 14; i++) this.noiseHit(t + Math.random() * 0.6, 'bandpass', 1200 + Math.random() * 900, 0.05, 0.1, this.sfxBus);
   }
 
   /** Bumping into something solid. */
   bump(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('bump', { gain: 0.45, jitter: 0.08 })) return;
     const t = this.ctx.currentTime;
     this.noiseHit(t, 'lowpass', 220, 0.3, 0.25, this.sfxBus);
     this.noiseHit(t, 'bandpass', 2400, 0.05, 0.08, this.sfxBus);
@@ -911,6 +1048,7 @@ export class AudioEngine {
 
   /** Mission complete: a short rising fanfare. */
   fanfare(): void {
+    if (this.sample('win', { gain: 0.42, jitter: 0 })) return;
     [[60, 0], [64, 120], [67, 240], [72, 380], [76, 380], [79, 380]].forEach(([n, d]) => setTimeout(() => this.playNote(n, 0.9), d));
   }
 
@@ -921,7 +1059,9 @@ export class AudioEngine {
 
   private festivalDrums(t: number): void {
     const level = this.festival * this.ambienceVolume;
-    if (level < 0.02) {
+    const bed = this.ambience?.bed('festival');
+    if (bed) bed.gain.setTargetAtTime(level * 0.55, t, 0.4);
+    if (level < 0.02 || bed) {
       this.festivalNext = t;
       return;
     }
@@ -958,6 +1098,11 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
+    if (this.samples?.has('fw-launch') && this.samples.has('fw-boom')) {
+      this.sample('fw-launch', { gain: 0.3, rate: Math.min(1.4, Math.max(0.8, 1 / delay)) });
+      this.sample('fw-boom', { gain: 0.5, jitter: 0.1, when: t + delay, pan: Math.random() * 0.8 - 0.4 });
+      return;
+    }
     const o = ctx.createOscillator();
     o.type = 'triangle';
     o.frequency.setValueAtTime(900, t);
@@ -975,6 +1120,7 @@ export class AudioEngine {
 
   /** Soft click for menus. */
   uiClick(): void {
+    if (this.sample('click', { gain: 0.16, jitter: 0.05 })) return;
     this.blip(1500, 0.025, 'triangle', 0.03);
   }
 
@@ -994,18 +1140,26 @@ export class AudioEngine {
   }
 
   private snare(t: number): void {
+    if (this.sample('snare', { gain: 0.3 * this.musicVolume, when: t }, this.musicBus)) return;
     this.noiseHit(t, 'bandpass', 1800, 0.12 * this.musicVolume, 0.16);
   }
 
   private hat(t: number, level: number): void {
+    if (this.sample('hat', { gain: level * 5 * this.musicVolume, jitter: 0.06, when: t }, this.musicBus)) return;
     this.noiseHit(t, 'highpass', 7000, level * this.musicVolume, 0.05);
   }
 
   private shaker(t: number): void {
+    if (this.sample('shaker', { gain: 0.16 * this.musicVolume, when: t }, this.musicBus)) return;
     this.noiseHit(t, 'highpass', 5000, 0.04 * this.musicVolume, 0.09);
   }
 
   // ————— effects —————
+
+  /** Play a recorded one-shot if it has loaded; false means "use the synth". */
+  private sample(key: string, o: PlayOpts = {}, bus: AudioNode = this.sfxBus): boolean {
+    return !!(this.ctx && this.samples?.play(key, bus, o));
+  }
 
   blip(freq: number, dur: number, type: OscillatorType = 'sine', level = 0.1): void {
     const ctx = this.ctx;
@@ -1024,7 +1178,7 @@ export class AudioEngine {
 
   hop(): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.sample('hop', { gain: 0.28, jitter: 0.08 })) return;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(260, t);
@@ -1038,24 +1192,24 @@ export class AudioEngine {
   }
 
   land(strength: number): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('land', { gain: 0.4 * strength, rate: 1.15 - strength * 0.25 })) return;
     this.noiseHit(this.ctx.currentTime, 'lowpass', 300, 0.15 * strength, 0.2, this.sfxBus);
   }
 
   thud(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('thud', { gain: 0.38 })) return;
     this.noiseHit(this.ctx.currentTime, 'lowpass', 600, 0.2, 0.25, this.sfxBus);
   }
 
   whoosh(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('whoosh', { gain: 0.32, jitter: 0.08 })) return;
     this.noiseHit(this.ctx.currentTime, 'bandpass', 900, 0.18, 0.5, this.sfxBus);
   }
 
   /** Rolling thunder: low noise with a long tail, quieter and later when far away. */
   thunder(distance: number): void {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || this.sample(distance < 1.2 ? 'thunder-near' : 'thunder-far', { gain: 0.75 / (0.6 + distance), rate: 1.05 - distance * 0.05, jitter: 0.03, pan: Math.random() * 0.6 - 0.3 })) return;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -1077,7 +1231,7 @@ export class AudioEngine {
 
   /** A short clunk on a gear change (realistic handling). */
   gearShift(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample('gear', { gain: 0.16, jitter: 0.06 })) return;
     this.noiseHit(this.ctx.currentTime, 'bandpass', 400, 0.05, 0.08, this.sfxBus);
   }
 
@@ -1090,12 +1244,30 @@ export class AudioEngine {
     this.engineOsc.type = this.engineProfile.wave;
     this.engineOsc2.type = this.engineProfile.wave2;
     this.engineSubGain.gain.value = this.engineProfile.sub;
+    this.fitEngineLoop();
+  }
+
+  /** Swap in the recorded engine loop for the fitted engine (if it has loaded). */
+  private fitEngineLoop(): void {
+    const key = `eng-${this.engineName}`;
+    if (!this.samples || this.engineLoopKey === key) return;
+    const loop = this.samples.loop(key, this.sfxBus);
+    if (!loop) return;
+    if (this.engineLoop) {
+      const old = this.engineLoop;
+      old.gain.gain.setTargetAtTime(0, this.ctx!.currentTime, 0.05);
+      setTimeout(() => old.src.stop(), 400);
+    }
+    this.engineLoop = loop;
+    this.engineLoopKey = key;
   }
 
   honk(midi: number, horn: HornSound = this.hornSound): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const h = HORN_PROFILES[horn] ?? HORN_PROFILES.toot;
+    const name = HORN_PROFILES[horn] ? horn : 'toot';
+    if (this.sample(`horn-${name}`, { gain: 0.38, rate: Math.min(1.2, Math.max(0.85, Math.pow(2, (midi - 60) / 12))), jitter: 0.01 })) return;
     const t0 = ctx.currentTime;
     const root = midi + h.octave * 12;
     for (const n of h.notes) {
@@ -1126,7 +1298,7 @@ export class AudioEngine {
    * `soft` for grass and earth (duller), otherwise stone and boards.
    */
   footstep(run = false, soft = false): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.sample(`${run ? 'run' : 'step'}-${soft ? 'soft' : 'hard'}`, { gain: run ? 0.3 : 0.22, jitter: 0.08 })) return;
     const t = this.ctx.currentTime;
     const f = (soft ? 650 : 1200) + Math.random() * 400;
     const level = run ? 0.085 : 0.05;
@@ -1142,8 +1314,10 @@ export class AudioEngine {
   stamp(): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.noiseHit(t, 'lowpass', 320, 0.16, 0.12, this.sfxBus);
-    this.noiseHit(t, 'bandpass', 2400, 0.05, 0.05, this.sfxBus);
+    if (!this.sample('stamp', { gain: 0.38 })) {
+      this.noiseHit(t, 'lowpass', 320, 0.16, 0.12, this.sfxBus);
+      this.noiseHit(t, 'bandpass', 2400, 0.05, 0.05, this.sfxBus);
+    }
     [79, 83, 86, 91].forEach((n, i) => setTimeout(() => this.playNote(n, 0.75), 90 + i * 85));
   }
 
@@ -1159,21 +1333,45 @@ export class AudioEngine {
     const t = ctx.currentTime;
     const ep = this.engineProfile;
     const hum = driving ? this.engineVolume * 0.06 * ep.level : 0;
-    this.engineGain.gain.setTargetAtTime(hum * (0.5 + Math.min(1, speed / 50) * 0.7), t, 0.1);
     // Realistic handling drives the pitch from engine rpm (gear changes drop it).
-    const f = ep.pitch * (rpm !== undefined ? 28 + rpm * 0.013 + (boosting ? 20 : 0) : 38 + speed * 1.6 + (boosting ? 30 : 0));
+    const base = rpm !== undefined ? 28 + rpm * 0.013 + (boosting ? 20 : 0) : 38 + speed * 1.6 + (boosting ? 30 : 0);
+    const f = ep.pitch * base;
+    const eng = this.engineLoop;
+    if (eng) {
+      // The recorded engine: pitched up with revs, louder with speed (a bicycle only whirrs when moving, a burner roars with the throttle).
+      const name = this.engineName;
+      const level = name === 'pedal' ? Math.min(1, speed / 12) : name === 'burner' ? 0.25 + 0.75 * this.throttle : 0.45 + Math.min(1, speed / 50) * 0.75;
+      const loud = ep.level > 0 ? Math.sqrt(ep.level) : 1;
+      eng.gain.gain.setTargetAtTime(driving ? this.engineVolume * 0.7 * loud * level : 0, t, 0.1);
+      const rate = name === 'pedal' ? 0.8 + Math.min(speed, 40) / 40 * 0.6 : name === 'burner' ? 0.9 + this.throttle * 0.2 : 0.7 + Math.max(0, base - 38) / 96 * 0.9;
+      eng.src.playbackRate.setTargetAtTime(Math.min(2, Math.max(0.5, rate)), t, 0.08);
+      this.engineGain.gain.setTargetAtTime(0, t, 0.1);
+    } else this.engineGain.gain.setTargetAtTime(hum * (0.5 + Math.min(1, speed / 50) * 0.7), t, 0.1);
     this.engineOsc.frequency.setTargetAtTime(f, t, 0.08);
     this.engineOsc2.frequency.setTargetAtTime(f * 0.5 + 1.5, t, 0.08);
     this.engineSub.frequency.setTargetAtTime(f * 0.25, t, 0.08);
     this.intakeFilter.frequency.setTargetAtTime(f * 6, t, 0.08);
     this.engineFilter.frequency.setTargetAtTime((300 + speed * 12 + (boosting ? 500 : 0)) * ep.bright, t, 0.1);
     const windLevel = this.windVolume * (Math.min(1, speed / 60) * 0.12 + Math.min(1, height / 250) * 0.05);
-    this.windGain.gain.setTargetAtTime(windLevel, t, 0.3);
-    this.rollGain.gain.setTargetAtTime(driving ? this.engineVolume * Math.min(1, speed / 35) * 0.07 : 0, t, 0.15);
+    const rollLevel = driving ? this.engineVolume * Math.min(1, speed / 35) * 0.07 : 0;
+    const { windrush, tyres, rain: rainBed } = this.beds;
+    if (windrush) {
+      windrush.gain.gain.setTargetAtTime(windLevel * 2.4, t, 0.3);
+      windrush.src.playbackRate.setTargetAtTime(0.85 + Math.min(speed, 80) / 200, t, 0.3);
+    }
+    if (tyres) {
+      tyres.gain.gain.setTargetAtTime(rollLevel * 2.2, t, 0.15);
+      tyres.src.playbackRate.setTargetAtTime(0.8 + Math.min(speed, 60) / 120, t, 0.2);
+    }
+    rainBed?.gain.gain.setTargetAtTime(rain * 0.32, t, 0.5);
+    this.windGain.gain.setTargetAtTime(windrush ? 0 : windLevel, t, 0.3);
+    this.rollGain.gain.setTargetAtTime(tyres ? 0 : rollLevel, t, 0.15);
     this.rollFilter.frequency.setTargetAtTime(120 + Math.min(speed, 60) * 5, t, 0.2);
     this.windFilter.frequency.setTargetAtTime(300 + speed * 18, t, 0.3);
-    this.rainGain.gain.setTargetAtTime(rain * 0.06, t, 0.5);
-    this.musicBus.gain.setTargetAtTime(1 - this.calm * 0.65, t, 1.2);
+    this.rainGain.gain.setTargetAtTime(rainBed ? 0 : rain * 0.06, t, 0.5);
+    // The music steps back while a DJ talks.
+    const duck = t < this.duckUntil ? 0.5 : 1;
+    this.musicBus.gain.setTargetAtTime((1 - this.calm * 0.65) * duck, t, t < this.duckUntil ? 0.15 : 1.2);
     this.noteBus.gain.setTargetAtTime(1, t, 0.3);
     // Music opens up as the ride gets intense; muffled when musicOpen drops (menus, pause).
     // A DJ's low-pass sweep closes the music filter further; a high-pass sweep thins it out.
@@ -1187,6 +1385,7 @@ export class AudioEngine {
     if (!driving) {
       this.intakeGain.gain.setTargetAtTime(0, t, 0.1);
       this.screechGain.gain.setTargetAtTime(0, t, 0.05);
+      this.beds.screech?.gain.gain.setTargetAtTime(0, t, 0.05);
     }
 
     // Beat pulse for the gramophone horn.

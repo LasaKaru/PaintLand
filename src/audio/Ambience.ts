@@ -1,10 +1,14 @@
 /**
- * The living soundscape (docs/07 §1 "world layer"), all procedural Web Audio:
+ * The living soundscape (docs/07 §1 "world layer"): recorded beds and calls
+ * (public/sfx, made with ElevenLabs) with procedural Web Audio standing in
+ * until they load:
  * birdsong by day (several species of chirp), crickets and frogs at night,
  * sea waves and gulls on the coast, leaves in the wind near trees, and a city
  * hum with distant horns downtown. The game describes where the player is
  * (how natural, coastal or urban; time; rain) and each layer fades to match.
  */
+import type { PlayOpts, SampleBank, SampleLoop } from './Samples';
+
 export interface AmbienceParams {
   /** 0 day … 1 night. */
   night: number;
@@ -44,6 +48,10 @@ export const CALM_CHORDS = [
 ];
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
+/** Recorded beds (public/sfx loop-*.webm) and how loud each plays against its synth level. */
+const BEDS = { sea: 2.1, leaves: 5, crickets: 3.5, city: 1.4, crowd: 1.2, water: 1.9, wind: 1.5, kottu: 0.55, festival: 1 } as const;
+type BedName = keyof typeof BEDS;
+
 export class Ambience {
   private readonly bus: GainNode;
   private readonly waveGain: GainNode;
@@ -75,6 +83,10 @@ export class Ambience {
   private nextFrog = 0;
   private nextHorn = 0;
   private swell = 0;
+  private nextVendor = 0;
+  /** Recorded sounds; each call falls back to its synth version until loaded. */
+  samples: SampleBank | null = null;
+  private readonly beds: Partial<Record<BedName, SampleLoop>> = {};
 
   constructor(private readonly ctx: AudioContext, out: AudioNode, private readonly noise: AudioBuffer, reverb: AudioNode) {
     this.bus = ctx.createGain();
@@ -195,6 +207,31 @@ export class Ambience {
     return src;
   }
 
+  /** A recorded sound finished loading: start its bed if it is one. */
+  sampleReady(key: string): void {
+    const name = key.slice(5) as BedName;
+    if (!key.startsWith('loop-') || !(name in BEDS) || this.beds[name]) return;
+    const loop = this.samples?.loop(key, this.bus);
+    if (loop) this.beds[name] = loop;
+  }
+
+  /** A recorded bed, if loaded (the engine drives the festival one). */
+  bed(name: BedName): GainNode | null {
+    return this.beds[name]?.gain ?? null;
+  }
+
+  /** Fade a bed to its level: the recording if loaded (and silence the synth), else the synth. */
+  private level(name: BedName, synth: AudioParam, value: number, t: number, tc: number): void {
+    const b = this.beds[name];
+    if (b) b.gain.gain.setTargetAtTime(value * BEDS[name], t, tc);
+    synth.setTargetAtTime(b ? 0 : value, t, tc);
+  }
+
+  /** Play a recorded one-shot; false = use the synth. */
+  private sample(key: string, gain: number, o: PlayOpts = {}): boolean {
+    return !!this.samples?.play(key, this.bus, { gain, pan: Math.random() * 1.4 - 0.7, ...o });
+  }
+
   set(params: AmbienceParams): void {
     this.p = params;
   }
@@ -210,23 +247,31 @@ export class Ambience {
     // Waves swell every ~7 s.
     this.swell += dt;
     const wave = 0.55 + 0.45 * Math.max(0, Math.sin((this.swell / 7) * Math.PI * 2));
-    this.waveGain.gain.setTargetAtTime(p.coast * 0.22 * wave * v, t, 0.4);
+    this.level('sea', this.waveGain.gain, p.coast * 0.22 * (this.beds.sea ? 0.8 + 0.2 * wave : wave) * v, t, 0.4);
     this.waveFilter.frequency.setTargetAtTime(350 + wave * 700, t, 0.4);
-    this.leafGain.gain.setTargetAtTime(p.nature * 0.025 * (0.6 + 0.4 * Math.sin(this.swell * 1.3)) * v, t, 0.3);
-    this.cricketGain.gain.setTargetAtTime(Math.max(0, p.night - 0.4) * p.nature * 0.012 * dry * v, t, 0.8);
-    this.cityGain.gain.setTargetAtTime(p.city * 0.12 * v, t, 0.6);
+    this.level('leaves', this.leafGain.gain, p.nature * 0.025 * (0.6 + 0.4 * Math.sin(this.swell * 1.3)) * v, t, 0.3);
+    this.level('crickets', this.cricketGain.gain, Math.max(0, p.night - 0.4) * p.nature * 0.012 * dry * v, t, 0.8);
+    this.level('city', this.cityGain.gain, p.city * 0.12 * v, t, 0.6);
     // The crowd murmur rises and falls like people talking over each other.
     const crowd = p.crowd ?? 0;
-    this.murmurGain.gain.setTargetAtTime(crowd * 0.05 * (0.75 + 0.25 * Math.sin(this.swell * 2.3)) * v, t, 0.5);
+    this.level('crowd', this.murmurGain.gain, crowd * 0.05 * (0.75 + 0.25 * Math.sin(this.swell * 2.3)) * v, t, 0.5);
     this.murmurFilter.frequency.setTargetAtTime(500 + 350 * (0.5 + 0.5 * Math.sin(this.swell * 1.7) * Math.sin(this.swell * 0.61)), t, 0.2);
     const chatter = p.chatter ?? 0;
     if (t > this.nextSyllable) {
       this.nextSyllable = t + 0.25 + Math.random() * (2.4 - chatter * 2);
-      if (chatter > 0.05) this.babble(t, chatter * v);
+      // With the recorded crowd under it, the made-up syllables only sprinkle on top.
+      if (chatter > 0.05) this.babble(t, chatter * v * (this.beds.crowd ? 0.5 : 1));
     }
     // Kottu: two blades on a hot griddle, a fast rolling rhythm with accents.
     const kottu = p.kottu ?? 0;
-    if (kottu > 0.02 && t > this.nextKottu) {
+    const kottuBed = this.beds.kottu;
+    if (kottuBed) kottuBed.gain.gain.setTargetAtTime(kottu * kottu * v * BEDS.kottu, t, 0.3);
+    // The cook calls out now and then when you're close.
+    if (kottu > 0.45 && t > this.nextVendor) {
+      this.nextVendor = t + 14 + Math.random() * 16;
+      this.sample('vendor-kottu', 0.4 * kottu * v, { jitter: 0.01, pan: 0 });
+    }
+    if (!kottuBed && kottu > 0.02 && t > this.nextKottu) {
       this.nextKottu = t + 0.13;
       this.kottuStep = (this.kottuStep + 1) % 16;
       const accent = this.kottuStep % 4 === 0 ? 1 : this.kottuStep % 2 ? 0.45 : 0.7;
@@ -244,12 +289,13 @@ export class Ambience {
     }
     // Rushing water, with a slow flutter.
     const water = p.water ?? 0;
-    this.waterGain.gain.setTargetAtTime(water * water * 0.16 * (0.9 + 0.1 * Math.sin(this.swell * 3.1)) * v, t, 0.3);
+    this.level('water', this.waterGain.gain, water * water * 0.16 * (0.9 + 0.1 * Math.sin(this.swell * 3.1)) * v, t, 0.3);
     this.waterFilter.frequency.setTargetAtTime(1800 + water * 1600, t, 0.5);
     // Gusts: a slow random walk.
     this.gust = Math.max(0, Math.min(1, this.gust + (Math.random() - 0.5) * dt * 1.2));
     const wind = p.wind ?? 0;
-    this.windGain.gain.setTargetAtTime(wind * (0.03 + 0.07 * this.gust) * v, t, 0.6);
+    this.level('wind', this.windGain.gain, wind * (0.03 + 0.07 * this.gust) * v, t, 0.6);
+    this.beds.wind?.src.playbackRate.setTargetAtTime(0.85 + this.gust * 0.3, t, 0.8);
     this.windFilter.frequency.setTargetAtTime(300 + this.gust * 500, t, 0.8);
     // The calm pad fades in and drifts through its chords.
     const calm = p.calm ?? 0;
@@ -260,7 +306,7 @@ export class Ambience {
       CALM_CHORDS[this.chord].forEach((m, i) => this.padVoices[i]?.frequency.setTargetAtTime(hz(m), t, 2.5));
     }
     if (calm > 0.25 && t > this.nextChime) {
-      this.nextChime = t + 2.5 + Math.random() * 6;
+      this.nextChime = t + 2.5 + Math.random() * 6 + (this.samples?.has('windchime') ? 3 : 0);
       this.chime(t, calm * v);
     }
     if (t > this.nextOwl) {
@@ -288,6 +334,7 @@ export class Ambience {
 
   /** One of four songbird patterns: trills, sweeps, two-note calls, warbles. */
   private bird(t: number, level: number): void {
+    if (this.sample(Math.random() < 0.25 ? 'bird-koel' : 'bird-song', 0.14 * level, { jitter: 0.08 })) return;
     const ctx = this.ctx;
     const kind = Math.floor(Math.random() * 4);
     const base = 2200 + Math.random() * 2200;
@@ -323,6 +370,8 @@ export class Ambience {
 
   /** A wind chime: one note of a pentatonic scale, long and soft. */
   private chime(t: number, level: number): void {
+    // A pentatonic step up or down, so the recorded chimes stay in tune with each other.
+    if (this.sample('windchime', 0.07 * level, { rate: [0.75, 0.84, 1, 1.12, 1.26][Math.floor(Math.random() * 5)], jitter: 0 })) return;
     const ctx = this.ctx;
     const notes = [72, 74, 76, 79, 81, 84, 86];
     const f = hz(notes[Math.floor(Math.random() * notes.length)]);
@@ -342,6 +391,7 @@ export class Ambience {
 
   /** An owl at night: "hoo … hoo-hoo". */
   private owl(t: number, level: number): void {
+    if (this.sample('owl', 0.12 * level)) return;
     const ctx = this.ctx;
     [0, 0.55, 0.8].forEach((d, i) => {
       const start = t + d;
@@ -361,6 +411,7 @@ export class Ambience {
 
   /** Seagull: a falling, nasal "kee-ow". */
   private gull(t: number, level: number): void {
+    if (this.sample('gull', 0.13 * level, { jitter: 0.08 })) return;
     const ctx = this.ctx;
     for (let i = 0; i < 1 + Math.floor(Math.random() * 3); i++) {
       const start = t + i * 0.35;
@@ -384,6 +435,7 @@ export class Ambience {
 
   /** Frog: a short low croak with a wobble. */
   private frog(t: number, level: number): void {
+    if (this.sample('frog', 0.1 * level, { jitter: 0.12 })) return;
     const ctx = this.ctx;
     const o = ctx.createOscillator();
     o.type = 'square';
@@ -407,9 +459,9 @@ export class Ambience {
     am.stop(t + 0.25);
   }
 
-  /** A far-away car horn, filtered and quiet. */
   /** A soft footstep: a short burst of filtered noise. */
   private footstep(t: number, level: number): void {
+    if (this.sample('step-hard', 0.07 * level, { jitter: 0.12 })) return;
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -468,6 +520,7 @@ export class Ambience {
   animal(call: 'bark' | 'meow' | 'caw' | 'moo' | 'trumpet', level: number): void {
     const ctx = this.ctx;
     const t = ctx.currentTime;
+    if (this.sample(call, 0.22 * level, { jitter: 0.06 })) return;
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.2 - 0.6;
     pan.connect(this.bus);
@@ -536,11 +589,13 @@ export class Ambience {
 
   /** A child's giggle (higher and quicker than a laugh). */
   giggle(level: number): void {
+    if (this.sample('giggle', 0.22 * level, { jitter: 0.05 })) return;
     this.laugh(this.ctx.currentTime, level * 1.4, 1.9);
   }
 
   /** "Ha-ha-ha": quick falling syllables. */
   private laugh(t: number, level: number, pitch = 1): void {
+    if (this.sample('laugh', 0.13 * level, { jitter: 0.06 })) return;
     const ctx = this.ctx;
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.2 - 0.6;
@@ -566,7 +621,9 @@ export class Ambience {
     }
   }
 
+  /** A far-away car horn, filtered and quiet. */
   private distantHorn(t: number, level: number): void {
+    if (this.sample('far-horn', 0.09 * level, { jitter: 0.1 })) return;
     const ctx = this.ctx;
     const f0 = 380 + Math.random() * 180;
     for (const [mul, when] of [[1, 0], [1.25, 0]] as [number, number][]) {

@@ -4,7 +4,8 @@
 
 - **Eight procedural radio stations** (Paper Kite FM, Harbour Hum, Midnight Ink, Serendib Beat, Baila Nights, 8-Bit Brush, Blue Hour Jazz, Monsoon Raga). They are generated live in Web Audio in each district's key and tempo, and the notes you pick up play along on the beat. They are original, owned by you, and need no licence.
 - **A ninth station, Inkroads Studio (109.5)**, which plays **recorded audio files**: whatever is listed in `public/music/manifest.json`. It goes through the same music bus, so the music volume, the menu muffling and the radio on/off (T), next song (N) and station (B) keys all work. The credits screen lists every track with its artist and licence.
-- Four starter tracks are in `public/music/` (about 700 KB each, 60 s, WebM/Opus 96 kbps): *Harbour Morning*, *Lotus Tower Lights*, *Rain on the Seine* and *Tea Country Raga*. They were **recorded from the game's own music engine** with `tools/render-music.mjs`, so they are original and yours. But they are the same synthesised sound as the radio, **not** played by musicians.
+- **A 10-track soundtrack made with ElevenLabs Music** is in `public/music/` (2 minutes each, instrumental, WebM/Opus 80 kbps, levelled to −16 LUFS with a short fade at the end): *Inkroads (Main Theme)*, *Serendib Sunshine* (baila), *Misty Tea Hills* (sitar raga), *Lantern Lane* (koto lo-fi), *Rainy Paris Café* (jazz), *Wonders of the World* (orchestral), *City Skyline Nights* (synth-pop), *Green Countryside* (Celtic), *Monsoon Nights* (ambient piano) and *Perahera Night Parade* (festival drums and brass). The radio opens on Inkroads Studio; B tunes through the live stations. Before a commercial release, check that your ElevenLabs plan's terms cover commercial use of the music, and keep a note of the plan and dates with your licences.
+- The station DJs' idents, the townsfolk's greetings and all the game's sound effects are recorded too (ElevenLabs text to speech and sound effects, `public/sfx/manifest.json`); see the *Recorded sound* row in the README.
 
 ## What "real music" needs (only you can do this)
 
@@ -20,4 +21,4 @@ To add a track: put the file in `public/music/` (lower-case name with dashes; `.
 { "title": "Tea Hills at Dawn", "artist": "Name of the musician", "license": "Commissioned for Inkroads, all rights HelaO2 (contract 2026-10)", "file": "music/tea-hills-at-dawn.ogg" }
 ```
 
-The game refuses entries without a licence line or with files outside `music/`. Remove the engine-rendered placeholders when the real soundtrack arrives, and re-run `node tools/render-music.mjs` any time you want fresh renders (it needs `npx vite` running).
+The game refuses entries without a licence line or with files outside `music/`. `node tools/render-music.mjs` can still render tracks from the procedural engine (it needs `npx vite` running), but it **rewrites the manifest**: add the ElevenLabs tracks back afterwards if you use it.

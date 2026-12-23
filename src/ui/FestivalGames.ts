@@ -75,7 +75,8 @@ export interface FestivalHost {
   removeLantern(i: number): void;
   /** Ink for broken pots (doubled during Avurudu); returns what was paid. */
   potReward(pots: number): number;
-  sound(freq: number, dur?: number): void;
+  /** A beep, or a named festival sound (recorded, with the beep as fallback); strength 0..1. */
+  sound(freq: number, dur?: number, kind?: 'warmer' | 'pot-smash' | 'pot-miss' | 'lantern' | 'paper-tap', strength?: number): void;
 }
 
 /**
@@ -167,7 +168,7 @@ export class FestivalGames {
     r.x = Math.max(0, Math.min(1, r.x + dx));
     // The crowd calls out as you get warmer (a rising note).
     const w = potWarmth(r);
-    if (dx !== 0 && Math.floor(w * 5) > Math.floor(before * 5)) this.host.sound(300 + w * 500, 0.06);
+    if (dx !== 0 && Math.floor(w * 5) > Math.floor(before * 5)) this.host.sound(300 + w * 500, 0.06, 'warmer', w);
   }
 
   private doSwing(): void {
@@ -175,7 +176,7 @@ export class FestivalGames {
     if (r.swings <= 0) return;
     const hit = swing(r);
     this.flash = 1;
-    this.host.sound(hit >= 0 ? 880 : 160, hit >= 0 ? 0.25 : 0.12);
+    this.host.sound(hit >= 0 ? 880 : 160, hit >= 0 ? 0.25 : 0.12, hit >= 0 ? 'pot-smash' : 'pot-miss');
     const broken = r.broken.filter(Boolean).length;
     if (r.swings === 0 || broken === r.pots.length) {
       const ink = this.host.potReward(broken);
@@ -233,7 +234,7 @@ export class FestivalGames {
     if (d.festHang) {
       if (this.host.lanterns().length >= MAX_LANTERNS) return true;
       this.host.saveLantern({ ...this.design, panels: [...this.design.panels] });
-      this.host.sound(660, 0.2);
+      this.host.sound(660, 0.2, 'lantern');
       this.toast(t('fg.hungToast'));
       this.rerender();
       return true;
@@ -257,7 +258,7 @@ export class FestivalGames {
     const a = Math.atan2(y, x);
     const i = ((Math.round((a / (Math.PI * 2)) * 8) % 8) + 8) % 8;
     this.design.panels[i] = this.paper;
-    this.host.sound(520 + i * 40, 0.05);
+    this.host.sound(520 + i * 40, 0.05, 'paper-tap', i / 7);
     this.drawLantern();
   }
 

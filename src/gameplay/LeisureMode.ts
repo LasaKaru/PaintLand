@@ -151,7 +151,7 @@ export class LeisureMode {
         this.host.hudHidden(true);
       }
       if (what === 'plants') this.water();
-      if (what === 'tea') this.host.audio.blip(660, 0.25, 'sine', 0.04);
+      if (what === 'tea') this.host.audio.effect('tea');
       return true;
     }
     if (zone.kind === 'dj' && zone.spot) {
@@ -202,7 +202,7 @@ export class LeisureMode {
         if (leave) this.stop();
         else if (pressed) {
           const r = a.cook.press();
-          if (r) this.host.audio.blip(r === 'hit' ? 880 : 220, 0.12, r === 'hit' ? 'triangle' : 'square', 0.05);
+          if (r) this.host.audio.effect(r === 'hit' ? 'cook-hit' : 'cook-miss');
         }
         return true;
       }

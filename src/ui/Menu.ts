@@ -1188,6 +1188,7 @@ export class Menu {
       <p><b>Inkroads</b> — a watercolour road game made with Three.js. © ${new Date().getFullYear()} ${escapeHtml(l.entity)}.</p>
       ${l.credits.length ? `<h4>${t('legal.team')}</h4><ul class="credits-team">${l.credits.map((c) => `<li><b>${escapeHtml(c.name)}</b>${c.role ? ` — ${escapeHtml(c.role)}` : ''}</li>`).join('')}</ul>` : ''}
       <p>Everything you see is painted in code: every house, tree, landmark, vehicle and person is built procedurally, then inked and washed by the renderer. The radio’s eight stations are generated live in the district’s key; the Inkroads Studio station plays recorded tracks.</p>
+      <p>Soundtrack, sound effects, ambience and voices made with ElevenLabs (Music, sound effects and text to speech).</p>
       <p>Places visited: Colombo’s Lotus Tower and Galle Face Green, Sigiriya, Ella and the Nine Arch Bridge, Mirissa; the Great Wall, the Colosseum, the Taj Mahal, Machu Picchu, Christ the Redeemer, Chichen Itza and Petra — all as loving sketches, not replicas.</p>
       ${(() => {
         const music = this.host.soundtrack?.() ?? [];
