@@ -21,7 +21,7 @@ import { clamp } from './MathUtil';
 import { createFrame } from '../road/RoadPath';
 import { PaintPipeline, type RenderPipeline } from '../render/PaintPipeline';
 import { STAMP_INK, passport, stampPassport } from '../gameplay/GrandTour';
-import { markGpuFailed, restartWithWebGL, type GameRenderer, type GpuKit } from '../render/Backend';
+import { backend, markGpuFailed, restartWithWebGL, type GameRenderer, type GpuKit } from '../render/Backend';
 import { PaintMaterial, paintShared, setWash } from '../render/PaintMaterial';
 import { createGalaxySky, createSky, createWater, galaxyUniforms, waterUniforms, skyUniforms } from '../render/SkyWater';
 import { applyArtStyle, applyQuality, loadStudio, saveStudio, type ArtStyle, type QualityLevel, type StudioSettings } from '../render/StudioSettings';
@@ -45,6 +45,8 @@ import { Studio } from '../ui/Studio';
 import { Menu, type MenuScreen } from '../ui/Menu';
 import { NetClient, type PlayerInfo, type PlayerState } from '../net/Net';
 import { Particles } from '../render/Particles';
+import { SkyStroke } from '../render/SkyStroke';
+import { endingShot, planEnding, type EndingPlan, type Shot as CameraShot } from '../gameplay/Ending';
 import { PhotoMode } from '../ui/PhotoMode';
 import { GhostPlayer, GhostRecorder, loadGhost, saveGhost } from '../gameplay/Ghost';
 import { checkTrophies } from '../gameplay/Trophies';
@@ -103,7 +105,7 @@ import type { RaceMessage } from '../net/Net';
 import { RemotePlayers } from '../net/RemotePlayers';
 import { MailClient, postcardImage, type VisitedHome } from '../net/Mail';
 import { SkyBrush } from '../gameplay/SkyBrush';
-import { STORY_END_INK, STORY_ENDING, STORY_INK, STORY_INTRO, STORY_PAGES, findColour, nextPage, storyState } from '../gameplay/Story';
+import { STORY_END_INK, STORY_ENDING_LINES, STORY_INK, STORY_INTRO, STORY_PAGES, findColour, nextPage, storyState } from '../gameplay/Story';
 import { CAMPAIGN, endingDue, finaleReady } from '../gameplay/Campaign';
 import { checkCheckpoint, type Checkpoint } from '../gameplay/Checkpoint';
 import { cleanLantern, type LanternDesign } from '../ui/FestivalGames';
@@ -366,7 +368,7 @@ export class Game {
   private districtCache: { area: string; seen: number; list: DistrictProgress[] } | null = null;
   private readonly washShown: number[] = [];
   private districtHere = '';
-  private readonly fireworks: { x: number; z: number; y: number; vy: number; delay: number; whistle: boolean }[] = [];
+  private readonly fireworks: { x: number; z: number; y: number; vy: number; delay: number; whistle: boolean; big?: boolean }[] = [];
   private readonly torches: THREE.Vector3[] = [];
   private discoverTimer = 0;
   /** Road distance of the last chapter checkpoint (mid-district saves come every 800 m after it). */
@@ -375,10 +377,17 @@ export class Game {
   private cpTimer = 30;
   /** Varna, the painter (Harbour Town): her figure and easel. */
   private varna: THREE.Group | null = null;
-  /** The ending is playing. */
+  /** The ending is playing (the film, then The End card). */
   private ending = false;
-  /** The ending's pending lines and credits, cancelled if the player leaves. */
-  private endingTimers: ReturnType<typeof setTimeout>[] = [];
+  /** 'film' while the scene plays (Space/Esc skips), 'card' once The End is up. */
+  private endPhase: 'film' | 'card' | null = null;
+  /** Seconds into the ending, its script, the cues still to fire, and the shot it started from. */
+  private endT = 0;
+  private endPlan: EndingPlan | null = null;
+  private endCues: { at: number; run: () => void }[] = [];
+  private endFrom: CameraShot | null = null;
+  /** The finale's brushstroke across the World's End sky (stays there, fainter, after the ending). */
+  private skyStroke: SkyStroke | null = null;
   private dailyTimer = 0;
   private peraheraTime = 0;
   private peraheraAnnounced = false;
@@ -2733,6 +2742,13 @@ export class Game {
       return;
     }
     if (this.state !== 'play' && this.state !== 'paused' && this.state !== 'hub') return;
+    // The ending: Space/Esc/E skips the film; Esc closes The End card.
+    if (this.ending) {
+      if (this.endPhase === 'film' && (inp.consume('pause') || inp.consume('hop') || inp.consume('interact'))) this.skipEnding();
+      else if (this.endPhase === 'card' && inp.consume('pause')) this.closeEnding();
+      inp.clearUnconsumed();
+      return;
+    }
     if (inp.consume('pause')) {
       if (this.mode === 'foot' && this.input.isPointerLocked) this.input.releasePointerLock();
       else this.togglePause();
@@ -3591,6 +3607,7 @@ export class Game {
     // The finale: sitting at the Edge of the World with all eight colours.
     if (this.viewing) this.viewing.t += dt;
     if (this.viewing?.zone.view?.id === 'we-edge' && this.viewing.t > 3 && !this.ending && endingDue(storyState(this.profile.data))) this.startEnding();
+    this.tickEnding(dt);
     this.trackStats(dt);
   }
 
@@ -4021,6 +4038,10 @@ export class Game {
 
   private hubInput(dt: number): void {
     const inp = this.input;
+    if (this.viewing && this.ending) {
+      inp.takeLook(dt);
+      return;
+    }
     if (this.viewing) {
       if (inp.consume('photo')) return this.enterPhoto();
       const m = inp.moveAxes();
@@ -4556,10 +4577,17 @@ export class Game {
     this.hud.showDialog('Varna', next ? `${t('camp.varnaNext', { n: s.found.length, total: STORY_PAGES.length })} ${next.clue}` : t('camp.varnaFinale'), () => {});
   }
 
-  /** The ending: the palette paints the sky over the World's End, then the credits. */
+  /**
+   * The ending: Varna's brush paints the eight colours across the sky over the World's End,
+   * narrated, with its own score, a cinematic camera and fireworks; then your name is signed in
+   * the sketchbook's corner and the credits roll. See gameplay/Ending.ts for the script.
+   */
   private startEnding(): void {
     this.cancelEnding();
+    const zone = this.viewing?.zone;
+    if (!zone?.view) return;
     this.ending = true;
+    this.endPhase = 'film';
     const pr = this.profile;
     const first = !storyState(pr.data).finale;
     pr.data.story = { ...storyState(pr.data), finale: true };
@@ -4567,34 +4595,128 @@ export class Game {
     pr.save();
     this.saveAreaCheckpoint(false);
     this.checkTrophies();
-    this.audio.fanfare();
-    // Eight rockets, one for each colour, over the edge of the world.
-    for (let i = 0; i < 24; i++) this.launchFirework(-70 + (i % 8) * 20, 130 + Math.random() * 40, 1 + i * 0.6);
+
+    const plan = (this.endPlan = planEnding([0, 1, 2, 3].map((i) => this.audio.narrationSeconds(i))));
+    this.endT = 0;
+    this.endFrom = { pos: { ...this.hubCam.pos }, look: { ...this.hubCam.look } };
+    const stroke = this.ensureSkyStroke();
+    stroke.place(zone.x, HUB_Y, zone.z, zone.view.yaw, this.strokeRadius());
+    stroke.hide();
+
     // The story's last lines in the cinematic bars (the viewpoint had hidden the HUD).
     this.hud.root.classList.remove('hud-hidden');
-    const lines = STORY_ENDING.split(/(?<=[.!?”])\s+/).filter(Boolean);
-    lines.forEach((line, i) => this.endingTimers.push(setTimeout(() => this.ending && this.hud.letterbox(true, line), 1500 + i * 5000)));
-    this.endingTimers.push(setTimeout(() => this.showTheEnd(), 1500 + lines.length * 5000 + 1500));
+    this.hud.letterbox(true, '');
+    this.audio.finaleMusic(true);
+    const lines = STORY_ENDING_LINES;
+    const cues: { at: number; run: () => void }[] = [];
+    plan.lines.forEach((l, i) => {
+      cues.push({ at: l.at, run: () => {
+        this.audio.narrate(i);
+        this.hud.letterbox(true, lines[i] ?? '');
+      } });
+      cues.push({ at: l.at + l.dur + 0.6, run: () => this.hud.letterbox(true, '') });
+    });
+    cues.push({ at: plan.brushAt, run: () => this.audio.endingSound('brush') });
+    cues.push({ at: plan.bloomAt, run: () => {
+      this.audio.endingSound('bloom');
+      this.colourWash();
+      // Rockets in the palette's colours, out over the edge of the world.
+      const fx = -Math.sin(zone.view!.yaw);
+      const fz = -Math.cos(zone.view!.yaw);
+      for (let i = 0; i < 24; i++) {
+        const side = ((i % 8) - 3.5) * 14;
+        const out = 55 + Math.random() * 35;
+        this.launchFirework(zone.x + fx * out - fz * side, zone.z + fz * out + fx * side, 0.2 + i * 0.55, true);
+      }
+    } });
+    cues.push({ at: plan.signAt, run: () => this.audio.endingSound('sign') });
+    cues.push({ at: plan.cardAt, run: () => this.showTheEnd() });
+    this.endCues = cues.sort((a, b) => a.at - b.at);
+  }
+
+  /** Each frame at the World's End: run the ending's script, and keep the painted sky shimmering. */
+  private tickEnding(dt: number): void {
+    const stroke = this.skyStroke;
+    if (this.ending && this.endPlan) {
+      this.endT += dt;
+      while (this.endCues.length && this.endCues[0].at <= this.endT) this.endCues.shift()!.run();
+      if (this.endT >= this.endPlan.paintFrom) stroke?.paint(this.endT - this.endPlan.paintFrom, this.time);
+      return;
+    }
+    if (stroke && this.area?.id === 'worldsend' && storyState(this.profile.data).finale) stroke.painted(0.55, this.time);
+  }
+
+  /** Skip the film (Space/Esc): straight to the painted sky and The End. */
+  private skipEnding(): void {
+    if (!this.ending || this.endPhase !== 'film') return;
+    this.audio.stopNarration();
+    this.endCues = [];
+    if (this.endPlan) this.endT = Math.max(this.endT, this.endPlan.cardAt);
+    this.skyStroke?.painted(1, this.time);
+    this.showTheEnd();
   }
 
   /** Stop an ending in progress (the player left): no more lines, no card. */
   private cancelEnding(): void {
-    for (const id of this.endingTimers) clearTimeout(id);
-    this.endingTimers = [];
-    document.querySelectorAll('.the-end').forEach((el) => el.remove());
-    if (this.ending) this.hud.letterbox(false);
+    this.endCues = [];
+    document.querySelectorAll('.the-end, .end-wash').forEach((el) => el.remove());
+    if (this.ending) {
+      this.hud.letterbox(false);
+      this.audio.stopNarration();
+      this.audio.finaleMusic(false);
+    }
     this.ending = false;
+    this.endPhase = null;
+    this.endPlan = null;
+  }
+
+  /** The brushstroke, made once (it is only ever at the World's End). Not drawn by the WebGPU beta yet. */
+  private ensureSkyStroke(): SkyStroke {
+    if (!this.skyStroke) {
+      this.skyStroke = new SkyStroke(STORY_PAGES.map((p) => p.hex));
+      if (!backend.gpu) this.scene.add(this.skyStroke.group);
+    }
+    return this.skyStroke;
+  }
+
+  /** The stroke sits well inside the far plane whatever the draw distance. */
+  private strokeRadius(): number {
+    return Math.min(380, this.drawDistance() * 0.3);
+  }
+
+  /** The colours bloom: a watercolour wash in the palette's colours sweeps over the screen. */
+  private colourWash(): void {
+    if (this.settings.reducedMotion) return;
+    const el = document.createElement('div');
+    el.className = 'end-wash';
+    el.setAttribute('aria-hidden', 'true');
+    el.style.background = STORY_PAGES.map((p, i) => `radial-gradient(circle at ${8 + i * 12}% ${i % 2 ? 30 : 70}%, ${p.hex}aa, transparent 38%)`).join(', ');
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  /** The ending's camera: the bench, then the brush, over the shoulder, and the crane over the island. */
+  private endingCamera(desired: THREE.Vector3, look: THREE.Vector3): void {
+    const v = this.viewing!;
+    const view = v.zone.view!;
+    const from = this.endFrom ?? { pos: { ...this.hubCam.pos }, look: { ...this.hubCam.look } };
+    const shot = endingShot(this.endT, this.endPlan!, { x: v.zone.x, y: HUB_Y, z: v.zone.z, yaw: view.yaw, radius: this.strokeRadius() }, from, this.settings.reducedMotion);
+    desired.set(shot.pos.x, shot.pos.y, shot.pos.z);
+    look.set(shot.look.x, shot.look.y, shot.look.z);
   }
 
   private showTheEnd(): void {
-    if (!this.ending) return;
-    this.endingTimers = [];
+    if (!this.ending || this.endPhase === 'card') return;
+    this.endPhase = 'card';
+    this.endCues = this.endCues.filter((c) => c.at > (this.endPlan?.cardAt ?? 0));
     this.hud.letterbox(false);
+    this.hud.root.classList.add('hud-hidden');
     this.profile.data.story = { ...storyState(this.profile.data), credits: true };
     this.profile.save();
     const el = document.createElement('div');
     el.className = 'the-end';
     el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', t('end.title'));
     const credits = [
       t('end.credits1'),
       'Inkroads',
@@ -4602,25 +4724,49 @@ export class Game {
       t('end.credits2'),
       t('end.credits3'),
       t('end.credits4'),
+      '♪ “The Last Page”',
+      'Soundtrack, sound and voices made with ElevenLabs',
       t('end.thanks'),
     ];
-    el.innerHTML = `<div class="end-card"><h1>${escapeHtml(t('end.title'))}</h1>
-      <div class="palette-row">${STORY_PAGES.map((p) => `<i style="background:${p.hex}" title="${escapeHtml(p.colour)}"></i>`).join('')}</div>
+    const name = this.profile.data.name?.trim() || '—';
+    el.innerHTML = `<div class="end-card">
+      <div class="end-kicker">${escapeHtml(t('end.credits1'))}</div>
+      <h1>${escapeHtml(t('end.title'))}</h1>
+      <div class="palette-row">${STORY_PAGES.map((p, i) => `<i style="background:${p.hex};animation-delay:${0.4 + i * 0.18}s" title="${escapeHtml(p.colour)}"></i>`).join('')}</div>
       <div class="roll"><div>${credits.map((c) => `<p>${escapeHtml(c)}</p>`).join('')}</div></div>
-      <button class="btn primary" data-end="keep">${escapeHtml(t('end.keep'))}</button></div>`;
-    el.querySelector('[data-end="keep"]')?.addEventListener('click', () => {
-      el.remove();
-      this.ending = false;
-      this.hud.stamp(t('end.keep'), t('end.keepSub'), '#9a7ad8');
-    });
+      <button class="btn primary" data-end="keep">${escapeHtml(t('end.keep'))}</button>
+      <p class="end-sub">${escapeHtml(t('end.keepSub'))}</p>
+      <div class="end-sign" title="${escapeHtml(name)}"><span>${escapeHtml(name)}</span></div>
+    </div>`;
+    el.querySelector('[data-end="keep"]')?.addEventListener('click', () => this.closeEnding());
     document.body.appendChild(el);
     (el.querySelector('[data-end="keep"]') as HTMLButtonElement | null)?.focus();
+  }
+
+  /** Keep painting: the card goes, the radio comes back, and you are sitting at the edge again. */
+  private closeEnding(): void {
+    if (!this.ending) return;
+    document.querySelectorAll('.the-end').forEach((el) => el.remove());
+    this.ending = false;
+    this.endPhase = null;
+    this.endPlan = null;
+    this.endCues = [];
+    this.audio.finaleMusic(false);
+    this.hud.root.classList.toggle('hud-hidden', this.hudHidden);
+    this.hud.stamp(t('end.keep'), t('end.keepSub'), '#9a7ad8');
   }
 
   // ————— the World's End and viewpoints —————
 
   /** Galaxy for sky and sea, and a clear night, while at the World's End; the old light back after. */
   private applyWorldsEnd(on: boolean): void {
+    if (!on) {
+      this.cancelEnding();
+      this.skyStroke?.hide();
+    } else if (storyState(this.profile.data).finale) {
+      const edge = this.area?.zones.find((z) => z.view?.id === 'we-edge');
+      if (edge?.view) this.ensureSkyStroke().place(edge.x, HUB_Y, edge.z, edge.view.yaw, this.strokeRadius());
+    }
     this.galaxy.visible = on;
     this.sky.visible = !on;
     this.water.visible = !on;
@@ -5157,7 +5303,8 @@ export class Game {
       const dist = 5.2 * this.rig.zoom;
       look.copy(focus).add(_v4.set(0, 1.6, 0));
       desired.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(look);
-      if (this.viewing) this.viewpointCamera(desired, look);
+      if (this.viewing && this.ending && this.endPlan) this.endingCamera(desired, look);
+      else if (this.viewing) this.viewpointCamera(desired, look);
       else this.leisure.camera(desired, look, HUB_Y + w.y);
     } else {
       this.humanModel.animate(dt, vm.def.seatPose, 0, this.time);
@@ -5507,8 +5654,8 @@ export class Game {
     this.checkTrophies();
   }
 
-  private launchFirework(x: number, z: number, delay = 0): void {
-    this.fireworks.push({ x, z, y: 0, vy: 34 + Math.random() * 10, delay, whistle: false });
+  private launchFirework(x: number, z: number, delay = 0, big = false): void {
+    this.fireworks.push({ x, z, y: 0, vy: 34 + Math.random() * 10, delay, whistle: false, big });
   }
 
   /** Rockets rise with a spark trail, then burst into a sphere of colour. */
@@ -5532,7 +5679,7 @@ export class Game {
           const u = Math.random() * 2 - 1;
           const a = Math.random() * Math.PI * 2;
           const r = Math.sqrt(1 - u * u);
-          this.particles.emit('firework', at, _v5.set(r * Math.cos(a), u, r * Math.sin(a)).multiplyScalar(16 + Math.random() * 4), 1, 1.2);
+          this.particles.emit(f.big ? 'skyburst' : 'firework', at, _v5.set(r * Math.cos(a), u, r * Math.sin(a)).multiplyScalar((f.big ? 20 : 16) + Math.random() * 4), 1, 1.2);
         }
         this.fireworks.splice(i, 1);
       }

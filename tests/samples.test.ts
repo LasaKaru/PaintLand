@@ -33,6 +33,7 @@ describe('recorded sound effects', () => {
       ...Object.keys(ENGINE_PROFILES).map((e) => `eng-${e}`),
       ...STATIONS.map((_, i) => `dj-${i}`),
       'dj-studio', 'hello-lanka', 'hello-japan', 'hello-mixed', 'vendor-kottu',
+      'sky-brush', 'colour-bloom', 'sign-book', 'end-1', 'end-2', 'end-3', 'end-4',
       'door', 'loot', 'secret', 'checkpoint', 'boost', 'cheer', 'bump', 'win', 'fail', 'fw-launch', 'fw-boom', 'click', 'hop', 'land', 'thud',
       'whoosh', 'thunder-near', 'thunder-far', 'gear', 'stamp', 'airhorn', 'scratch', 'plop', 'splash', 'reel', 'radio', 'shutter', 'camera',
       'throw', 'splat', 'tea', 'sizzle', 'clank', 'pot-smash', 'lantern', 'paper-tap', 'musicbox', 'guitar-major', 'guitar-minor',

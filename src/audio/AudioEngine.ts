@@ -148,6 +148,15 @@ export class AudioEngine {
   /** Recorded tracks (the Inkroads Studio station). */
   studio: StudioTrack[] = [];
   private studioEl: HTMLAudioElement | null = null;
+  /** The recorded tracks' level (the Radio volume slider; the live stations scale each note instead). */
+  private studioGain: GainNode | null = null;
+  /** The ending's score ("The Last Page"), its fade, and a duck under the narrator. */
+  private finaleEl: HTMLAudioElement | null = null;
+  private finaleGain: GainNode | null = null;
+  private finaleDuck: GainNode | null = null;
+  private finaleStop: number | null = null;
+  private radioBeforeFinale: boolean | null = null;
+  private narration: AudioBufferSourceNode | null = null;
   private studioTrack = -1;
   trackIndex = 0;
   private def: DistrictDef | null = null;
@@ -414,6 +423,100 @@ export class AudioEngine {
     this.sample(key, { gain: 0.5 * Math.max(0.4, this.ambienceVolume), jitter: 0.02, pan: Math.random() * 0.4 - 0.2 }, this.voiceBus);
   }
 
+  /**
+   * The ending's score, "The Last Page" (public/music/the-last-page.webm): it replaces the radio
+   * while the ending plays, then fades out and the radio comes back as it was.
+   */
+  finaleMusic(on: boolean, base = import.meta.env?.BASE_URL ?? '/'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (on) {
+      if (!this.finaleEl) {
+        const el = new Audio();
+        el.preload = 'auto';
+        el.src = `${base}music/the-last-page.webm`;
+        this.finaleGain = ctx.createGain();
+        this.finaleDuck = ctx.createGain();
+        ctx.createMediaElementSource(el).connect(this.finaleGain).connect(this.finaleDuck).connect(this.master);
+        this.finaleEl = el;
+      }
+      if (this.finaleStop !== null) clearTimeout(this.finaleStop);
+      this.finaleStop = null;
+      if (this.radioBeforeFinale === null) this.radioBeforeFinale = this.radioOn;
+      this.radioOn = false;
+      this.syncStudio();
+      const g = this.finaleGain!.gain;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(0, t);
+      g.linearRampToValueAtTime(Math.max(0.25, this.musicVolume) * 1.1, t + 1.2);
+      this.finaleEl.currentTime = 0;
+      void this.finaleEl.play().catch(() => undefined);
+      return;
+    }
+    if (this.finaleEl && this.finaleGain && this.finaleStop === null) {
+      this.finaleGain.gain.cancelScheduledValues(t);
+      this.finaleGain.gain.setTargetAtTime(0, t, 0.9);
+      const el = this.finaleEl;
+      this.finaleStop = window.setTimeout(() => {
+        el.pause();
+        this.finaleStop = null;
+      }, 4500);
+    }
+    if (this.radioBeforeFinale !== null) {
+      this.radioOn = this.radioBeforeFinale;
+      this.radioBeforeFinale = null;
+      this.syncStudio();
+    }
+  }
+
+  /** One of the ending's narrated lines (0–3); returns its length in seconds, or 0 if it isn't loaded. */
+  narrate(line: number): number {
+    const ctx = this.ctx;
+    const key = `end-${line + 1}`;
+    if (!ctx || !this.samples?.has(key)) return 0;
+    this.stopNarration();
+    this.voiceSrc?.stop();
+    this.narration = this.samples.play(key, this.voiceBus, { gain: 0.7, jitter: 0 });
+    if (!this.narration) return 0;
+    const dur = this.samples.duration(key);
+    this.duckUntil = ctx.currentTime + dur + 0.3;
+    return dur;
+  }
+
+  /** How long a narrated line is (0 if not loaded), for timing the ending before it plays. */
+  narrationSeconds(line: number): number {
+    return this.samples?.duration(`end-${line + 1}`) ?? 0;
+  }
+
+  stopNarration(): void {
+    try {
+      this.narration?.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.narration = null;
+    if (this.ctx) this.duckUntil = Math.min(this.duckUntil, this.ctx.currentTime);
+  }
+
+  /** The ending's moments: the brush crossing the sky, the colours blooming, the pen signing your name. */
+  endingSound(kind: 'brush' | 'bloom' | 'sign'): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (kind === 'brush') {
+      if (this.sample('sky-brush', { gain: 0.55, jitter: 0.02 })) return;
+      this.whoosh();
+      [72, 76, 79, 84, 88].forEach((n, i) => setTimeout(() => this.playNote(n, 0.25), 400 + i * 260));
+    } else if (kind === 'bloom') {
+      if (this.sample('colour-bloom', { gain: 0.6, jitter: 0.01 })) return;
+      [60, 64, 67, 72, 76, 79].forEach((n, i) => setTimeout(() => this.playNote(n, 0.35), i * 90));
+    } else {
+      if (this.sample('sign-book', { gain: 0.5, jitter: 0.02 })) return;
+      this.noiseHit(ctx.currentTime, 'bandpass', 3200, 0.04, 0.5);
+      setTimeout(() => this.thud(), 900);
+    }
+  }
+
   /** Named one-off effects around the game (each with the old beep as its fallback). */
   effect(name: 'shutter' | 'camera' | 'throw' | 'splat' | 'fail' | 'tea' | 'cook-hit' | 'cook-miss' | 'warmer' | 'pot-smash' | 'pot-miss' | 'lantern' | 'paper-tap', strength = 1): void {
     if (!this.ctx) return;
@@ -538,7 +641,9 @@ export class AudioEngine {
       const el = new Audio();
       el.preload = 'auto';
       el.addEventListener('ended', () => this.nextTrack());
-      ctx!.createMediaElementSource(el).connect(this.musicBus);
+      this.studioGain = ctx!.createGain();
+      this.studioGain.gain.value = this.musicVolume;
+      ctx!.createMediaElementSource(el).connect(this.studioGain).connect(this.musicBus);
       this.studioEl = el;
     }
     const i = this.trackIndex % this.studio.length;
@@ -1372,6 +1477,8 @@ export class AudioEngine {
     // The music steps back while a DJ talks.
     const duck = t < this.duckUntil ? 0.5 : 1;
     this.musicBus.gain.setTargetAtTime((1 - this.calm * 0.65) * duck, t, t < this.duckUntil ? 0.15 : 1.2);
+    this.studioGain?.gain.setTargetAtTime(this.musicVolume, t, 0.1);
+    this.finaleDuck?.gain.setTargetAtTime(t < this.duckUntil ? 0.6 : 1, t, t < this.duckUntil ? 0.2 : 0.9);
     this.noteBus.gain.setTargetAtTime(1, t, 0.3);
     // Music opens up as the ride gets intense; muffled when musicOpen drops (menus, pause).
     // A DJ's low-pass sweep closes the music filter further; a high-pass sweep thins it out.

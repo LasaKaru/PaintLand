@@ -90,8 +90,14 @@ export const STORY_PAGES: StoryPage[] = [
   },
 ];
 
-export const STORY_ENDING =
-  'With the last colour in the palette, Varna paints one stroke across the sky over Harbour Town, and every roof and boat and street comes back brighter than before. “A painter is only as good as her friends,” she says, and she writes your name in the corner of the sketchbook, where the artist signs. The storm is over. The roads are still there, waiting.';
+/** The ending, as the four lines the narrator reads (one subtitle each). */
+export const STORY_ENDING_LINES = [
+  'With the last colour in the palette, Varna paints one stroke across the sky over Harbour Town, and every roof and boat and street comes back brighter than before.',
+  '“A painter is only as good as her friends,” she says, and she writes your name in the corner of the sketchbook, where the artist signs.',
+  'The storm is over.',
+  'The roads are still there, waiting.',
+];
+export const STORY_ENDING = STORY_ENDING_LINES.join(' ');
 
 export const STORY_INK = 150;
 export const STORY_END_INK = 1000;

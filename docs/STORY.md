@@ -159,8 +159,9 @@ mirroring snowy mountains, a wildflower meadow, lantern-lit woods, a river
 pouring off the edge into the stars, and a sky full of the Milky Way. There are
 no shops, no traffic and no missions there.
 
-When you sit on the bench at the Edge of the World, 24 fireworks go up in the
-eight colours. Then the last lines appear one by one in the cinematic bars:
+When you sit on the bench at the Edge of the World, the ending plays as a short
+film (about 35 seconds, with its own score, *The Last Page*). The HUD goes,
+cinematic bars come in, and a narrator reads the last lines:
 
 > With the last colour in the palette, Varna paints one stroke across the sky
 > over Harbour Town, and every roof and boat and street comes back brighter than
@@ -168,8 +169,31 @@ eight colours. Then the last lines appear one by one in the cinematic bars:
 > your name in the corner of the sketchbook, where the artist signs. The storm
 > is over. The roads are still there, waiting.
 
+What you see:
+1. The camera eases back from the bench and tilts up to the sky.
+2. A brush crosses the whole sky in the eight colours, a glowing wet head in
+   front, and the camera follows it.
+3. The colours bloom (a watercolour wash over the screen) and 24 rockets burst
+   over the edge of the world.
+4. Over your shoulder: you, small on the bench, under the painted sky.
+5. The camera cranes up and back: the bench at the edge, the stroke above.
+6. A pen signs your name in the corner of the screen, and **The End** comes up
+   over the view while the credits roll and the score plays on.
+
+**Space, Esc or E** skips straight to The End. With *reduced motion* on, the
+camera only eases back and looks up, and the wash is left out. The brushstroke
+stays in the World's End sky afterwards, a little fainter, as a keepsake. (The
+WebGPU beta renderer doesn't draw the stroke yet; everything else plays.)
+
+The script and camera are in `src/gameplay/Ending.ts`, the stroke in
+`src/render/SkyStroke.ts`. The narration, score and sounds were made with
+ElevenLabs (`public/sfx/end-1…4`, `sky-brush`, `colour-bloom`, `sign-book`,
+`public/music/the-last-page.webm`). Without them the subtitles still play,
+timed for reading, and the synth plays the sounds.
+
 ### The End
-The card shows **The End**, the eight colours as dots, and the rolling credits:
+The card shows **The End**, the eight colours as dots, your name signed in the
+corner, and the rolling credits:
 
 1. *The Lost Palette*
 2. Inkroads
@@ -177,10 +201,12 @@ The card shows **The End**, the eight colours as dots, and the rolling credits:
 4. Roads, towns and music painted by the Inkroads team
 5. Varna, the painter of Harbour Town
 6. And you, who brought the colours home
-7. Thank you for playing
+7. ♪ "The Last Page"
+8. Soundtrack, sound and voices made with ElevenLabs
+9. Thank you for playing
 
-Then a single button: **Keep painting**, with *"The whole world is still yours
-to explore."*
+Then a single button: **Keep painting** (or Esc), with *"The whole world is
+still yours to explore."* The score fades and the radio comes back.
 
 If you leave the World's End before the credits finish, the ending plays again
 the next time you sit at the edge. The reward is only given once.

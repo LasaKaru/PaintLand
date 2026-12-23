@@ -78,6 +78,11 @@
     "click-2.webm"
    ]
   },
+  "colour-bloom": {
+   "files": [
+    "colour-bloom.webm"
+   ]
+  },
   "dj-0": {
    "files": [
     "dj-0.webm"
@@ -140,6 +145,26 @@
    "files": [
     "drum-low-1.webm",
     "drum-low-2.webm"
+   ]
+  },
+  "end-1": {
+   "files": [
+    "end-1.webm"
+   ]
+  },
+  "end-2": {
+   "files": [
+    "end-2.webm"
+   ]
+  },
+  "end-3": {
+   "files": [
+    "end-3.webm"
+   ]
+  },
+  "end-4": {
+   "files": [
+    "end-4.webm"
    ]
   },
   "eng-burner": {
@@ -618,10 +643,21 @@
     "shutter-2.webm"
    ]
   },
+  "sign-book": {
+   "files": [
+    "sign-book.webm"
+   ]
+  },
   "sizzle": {
    "files": [
     "sizzle-1.webm",
     "sizzle-2.webm"
+   ]
+  },
+  "sky-brush": {
+   "files": [
+    "sky-brush-1.webm",
+    "sky-brush-2.webm"
    ]
   },
   "snare": {
