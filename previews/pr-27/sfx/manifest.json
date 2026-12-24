@@ -1,0 +1,761 @@
+{
+ "credit": "Sound effects, ambience loops and voices made with ElevenLabs for Inkroads. \u00a9 HelaO2.",
+ "sounds": {
+  "airhorn": {
+   "files": [
+    "airhorn-1.webm",
+    "airhorn-2.webm"
+   ]
+  },
+  "bark": {
+   "files": [
+    "bark-1.webm",
+    "bark-2.webm"
+   ]
+  },
+  "bird-koel": {
+   "files": [
+    "bird-koel-1.webm",
+    "bird-koel-2.webm"
+   ]
+  },
+  "bird-song": {
+   "files": [
+    "bird-song-1.webm",
+    "bird-song-2.webm",
+    "bird-song-3.webm"
+   ]
+  },
+  "boost": {
+   "files": [
+    "boost-1.webm",
+    "boost-2.webm"
+   ]
+  },
+  "bump": {
+   "files": [
+    "bump-1.webm",
+    "bump-2.webm"
+   ]
+  },
+  "camera": {
+   "files": [
+    "camera.webm"
+   ]
+  },
+  "caw": {
+   "files": [
+    "caw-1.webm",
+    "caw-2.webm"
+   ]
+  },
+  "checkpoint": {
+   "files": [
+    "checkpoint-1.webm",
+    "checkpoint-2.webm"
+   ]
+  },
+  "cheer": {
+   "files": [
+    "cheer-1.webm",
+    "cheer-2.webm"
+   ]
+  },
+  "clank": {
+   "files": [
+    "clank-1.webm",
+    "clank-2.webm"
+   ]
+  },
+  "clap": {
+   "files": [
+    "clap.webm"
+   ]
+  },
+  "click": {
+   "files": [
+    "click-1.webm",
+    "click-2.webm"
+   ]
+  },
+  "colour-bloom": {
+   "files": [
+    "colour-bloom.webm"
+   ]
+  },
+  "dj-0": {
+   "files": [
+    "dj-0.webm"
+   ]
+  },
+  "dj-1": {
+   "files": [
+    "dj-1.webm"
+   ]
+  },
+  "dj-2": {
+   "files": [
+    "dj-2.webm"
+   ]
+  },
+  "dj-3": {
+   "files": [
+    "dj-3.webm"
+   ]
+  },
+  "dj-4": {
+   "files": [
+    "dj-4.webm"
+   ]
+  },
+  "dj-5": {
+   "files": [
+    "dj-5.webm"
+   ]
+  },
+  "dj-6": {
+   "files": [
+    "dj-6.webm"
+   ]
+  },
+  "dj-7": {
+   "files": [
+    "dj-7.webm"
+   ]
+  },
+  "dj-studio": {
+   "files": [
+    "dj-studio.webm"
+   ]
+  },
+  "door": {
+   "files": [
+    "door-1.webm",
+    "door-2.webm",
+    "door-3.webm"
+   ]
+  },
+  "drum-high": {
+   "files": [
+    "drum-high-1.webm",
+    "drum-high-2.webm"
+   ]
+  },
+  "drum-low": {
+   "files": [
+    "drum-low-1.webm",
+    "drum-low-2.webm"
+   ]
+  },
+  "end-1": {
+   "files": [
+    "end-1.webm"
+   ]
+  },
+  "end-2": {
+   "files": [
+    "end-2.webm"
+   ]
+  },
+  "end-3": {
+   "files": [
+    "end-3.webm"
+   ]
+  },
+  "end-4": {
+   "files": [
+    "end-4.webm"
+   ]
+  },
+  "eng-burner": {
+   "files": [
+    "eng-burner.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-buzzy": {
+   "files": [
+    "eng-buzzy.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-classic": {
+   "files": [
+    "eng-classic.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-electric": {
+   "files": [
+    "eng-electric.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-jet": {
+   "files": [
+    "eng-jet.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-pedal": {
+   "files": [
+    "eng-pedal.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-rumble": {
+   "files": [
+    "eng-rumble.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-tuk": {
+   "files": [
+    "eng-tuk.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "eng-turbo": {
+   "files": [
+    "eng-turbo.webm"
+   ],
+   "loop": [
+    0.1,
+    4.05
+   ]
+  },
+  "fail": {
+   "files": [
+    "fail-1.webm",
+    "fail-2.webm"
+   ]
+  },
+  "far-horn": {
+   "files": [
+    "far-horn-1.webm",
+    "far-horn-2.webm"
+   ]
+  },
+  "frog": {
+   "files": [
+    "frog-1.webm",
+    "frog-2.webm"
+   ]
+  },
+  "fw-boom": {
+   "files": [
+    "fw-boom-1.webm",
+    "fw-boom-2.webm"
+   ]
+  },
+  "fw-launch": {
+   "files": [
+    "fw-launch-1.webm",
+    "fw-launch-2.webm"
+   ]
+  },
+  "gear": {
+   "files": [
+    "gear-1.webm",
+    "gear-2.webm"
+   ]
+  },
+  "giggle": {
+   "files": [
+    "giggle-1.webm",
+    "giggle-2.webm"
+   ]
+  },
+  "guitar-major": {
+   "files": [
+    "guitar-major.webm"
+   ],
+   "root": 48
+  },
+  "guitar-minor": {
+   "files": [
+    "guitar-minor.webm"
+   ],
+   "root": 45
+  },
+  "gull": {
+   "files": [
+    "gull-1.webm",
+    "gull-2.webm"
+   ]
+  },
+  "hat": {
+   "files": [
+    "hat-1.webm",
+    "hat-2.webm"
+   ]
+  },
+  "hello-japan": {
+   "files": [
+    "hello-japan-1.webm",
+    "hello-japan-2.webm",
+    "hello-japan-3.webm"
+   ]
+  },
+  "hello-lanka": {
+   "files": [
+    "hello-lanka-1.webm",
+    "hello-lanka-2.webm",
+    "hello-lanka-3.webm"
+   ]
+  },
+  "hello-mixed": {
+   "files": [
+    "hello-mixed-1.webm",
+    "hello-mixed-2.webm",
+    "hello-mixed-3.webm"
+   ]
+  },
+  "hop": {
+   "files": [
+    "hop-1.webm",
+    "hop-2.webm"
+   ]
+  },
+  "horn-beep": {
+   "files": [
+    "horn-beep-1.webm",
+    "horn-beep-2.webm"
+   ]
+  },
+  "horn-bell": {
+   "files": [
+    "horn-bell-1.webm",
+    "horn-bell-2.webm"
+   ]
+  },
+  "horn-chime": {
+   "files": [
+    "horn-chime-1.webm",
+    "horn-chime-2.webm"
+   ]
+  },
+  "horn-conch": {
+   "files": [
+    "horn-conch-1.webm",
+    "horn-conch-2.webm"
+   ]
+  },
+  "horn-duck": {
+   "files": [
+    "horn-duck-1.webm",
+    "horn-duck-2.webm"
+   ]
+  },
+  "horn-honk": {
+   "files": [
+    "horn-honk-1.webm",
+    "horn-honk-2.webm"
+   ]
+  },
+  "horn-melody": {
+   "files": [
+    "horn-melody-1.webm",
+    "horn-melody-2.webm"
+   ]
+  },
+  "horn-toot": {
+   "files": [
+    "horn-toot-1.webm",
+    "horn-toot-2.webm"
+   ]
+  },
+  "horn-train": {
+   "files": [
+    "horn-train-1.webm",
+    "horn-train-2.webm"
+   ]
+  },
+  "horn-trumpet": {
+   "files": [
+    "horn-trumpet-1.webm",
+    "horn-trumpet-2.webm"
+   ]
+  },
+  "kick": {
+   "files": [
+    "kick-1.webm",
+    "kick-2.webm"
+   ]
+  },
+  "land": {
+   "files": [
+    "land.webm"
+   ]
+  },
+  "lantern": {
+   "files": [
+    "lantern-1.webm",
+    "lantern-2.webm"
+   ]
+  },
+  "laugh": {
+   "files": [
+    "laugh-1.webm",
+    "laugh-2.webm",
+    "laugh-3.webm"
+   ]
+  },
+  "loop-city": {
+   "files": [
+    "loop-city.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-crickets": {
+   "files": [
+    "loop-crickets.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-crowd": {
+   "files": [
+    "loop-crowd.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-festival": {
+   "files": [
+    "loop-festival.webm"
+   ],
+   "loop": [
+    0.1,
+    8.05
+   ]
+  },
+  "loop-kottu": {
+   "files": [
+    "loop-kottu.webm"
+   ],
+   "loop": [
+    0.1,
+    6.05
+   ]
+  },
+  "loop-leaves": {
+   "files": [
+    "loop-leaves.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-rain": {
+   "files": [
+    "loop-rain.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-screech": {
+   "files": [
+    "loop-screech.webm"
+   ],
+   "loop": [
+    0.1,
+    3.05
+   ]
+  },
+  "loop-sea": {
+   "files": [
+    "loop-sea.webm"
+   ],
+   "loop": [
+    0.1,
+    14.05
+   ]
+  },
+  "loop-tyres": {
+   "files": [
+    "loop-tyres.webm"
+   ],
+   "loop": [
+    0.1,
+    5.05
+   ]
+  },
+  "loop-water": {
+   "files": [
+    "loop-water.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-wind": {
+   "files": [
+    "loop-wind.webm"
+   ],
+   "loop": [
+    0.1,
+    10.05
+   ]
+  },
+  "loop-windrush": {
+   "files": [
+    "loop-windrush.webm"
+   ],
+   "loop": [
+    0.1,
+    6.05
+   ]
+  },
+  "loot": {
+   "files": [
+    "loot-1.webm",
+    "loot-2.webm",
+    "loot-3.webm"
+   ]
+  },
+  "meow": {
+   "files": [
+    "meow-1.webm",
+    "meow-2.webm"
+   ]
+  },
+  "moo": {
+   "files": [
+    "moo-1.webm",
+    "moo-2.webm"
+   ]
+  },
+  "musicbox": {
+   "files": [
+    "musicbox-1.webm",
+    "musicbox-2.webm"
+   ],
+   "root": 84
+  },
+  "owl": {
+   "files": [
+    "owl-1.webm",
+    "owl-2.webm"
+   ]
+  },
+  "paper-tap": {
+   "files": [
+    "paper-tap.webm"
+   ]
+  },
+  "plop": {
+   "files": [
+    "plop-1.webm",
+    "plop-2.webm"
+   ]
+  },
+  "pot-smash": {
+   "files": [
+    "pot-smash-1.webm",
+    "pot-smash-2.webm"
+   ]
+  },
+  "radio": {
+   "files": [
+    "radio-1.webm",
+    "radio-2.webm"
+   ]
+  },
+  "reel": {
+   "files": [
+    "reel-1.webm",
+    "reel-2.webm"
+   ]
+  },
+  "run-hard": {
+   "files": [
+    "run-hard-1.webm",
+    "run-hard-2.webm",
+    "run-hard-3.webm",
+    "run-hard-4.webm"
+   ]
+  },
+  "run-soft": {
+   "files": [
+    "run-soft-1.webm",
+    "run-soft-2.webm",
+    "run-soft-3.webm",
+    "run-soft-4.webm"
+   ]
+  },
+  "scratch": {
+   "files": [
+    "scratch-1.webm",
+    "scratch-2.webm"
+   ]
+  },
+  "secret": {
+   "files": [
+    "secret-1.webm",
+    "secret-2.webm"
+   ]
+  },
+  "shaker": {
+   "files": [
+    "shaker-1.webm",
+    "shaker-2.webm"
+   ]
+  },
+  "shutter": {
+   "files": [
+    "shutter-1.webm",
+    "shutter-2.webm"
+   ]
+  },
+  "sign-book": {
+   "files": [
+    "sign-book.webm"
+   ]
+  },
+  "sizzle": {
+   "files": [
+    "sizzle-1.webm",
+    "sizzle-2.webm"
+   ]
+  },
+  "sky-brush": {
+   "files": [
+    "sky-brush-1.webm",
+    "sky-brush-2.webm"
+   ]
+  },
+  "snare": {
+   "files": [
+    "snare.webm"
+   ]
+  },
+  "splash": {
+   "files": [
+    "splash-1.webm",
+    "splash-2.webm"
+   ]
+  },
+  "splat": {
+   "files": [
+    "splat.webm"
+   ]
+  },
+  "stamp": {
+   "files": [
+    "stamp-1.webm",
+    "stamp-2.webm"
+   ]
+  },
+  "step-hard": {
+   "files": [
+    "step-hard-1.webm",
+    "step-hard-2.webm",
+    "step-hard-3.webm",
+    "step-hard-4.webm"
+   ]
+  },
+  "step-soft": {
+   "files": [
+    "step-soft-1.webm",
+    "step-soft-2.webm",
+    "step-soft-3.webm",
+    "step-soft-4.webm"
+   ]
+  },
+  "tea": {
+   "files": [
+    "tea-1.webm",
+    "tea-2.webm"
+   ]
+  },
+  "throw": {
+   "files": [
+    "throw-1.webm",
+    "throw-2.webm"
+   ]
+  },
+  "thud": {
+   "files": [
+    "thud-1.webm",
+    "thud-2.webm"
+   ]
+  },
+  "thunder-far": {
+   "files": [
+    "thunder-far-1.webm",
+    "thunder-far-2.webm"
+   ]
+  },
+  "thunder-near": {
+   "files": [
+    "thunder-near-1.webm",
+    "thunder-near-2.webm"
+   ]
+  },
+  "trumpet": {
+   "files": [
+    "trumpet-1.webm",
+    "trumpet-2.webm"
+   ]
+  },
+  "vendor-kottu": {
+   "files": [
+    "vendor-kottu.webm"
+   ]
+  },
+  "whoosh": {
+   "files": [
+    "whoosh-1.webm",
+    "whoosh-2.webm"
+   ]
+  },
+  "win": {
+   "files": [
+    "win-1.webm",
+    "win-2.webm"
+   ]
+  },
+  "windchime": {
+   "files": [
+    "windchime-1.webm",
+    "windchime-2.webm"
+   ]
+  }
+ }
+}
